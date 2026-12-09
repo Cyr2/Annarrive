@@ -127,11 +127,12 @@ export function feelLog(s: Session, a: Activity, feel: Feel, p: Paces, hrMax?: n
 }
 
 /**
- * AD7: a run no session matched, read as easy (not an AD3 hard day), counts for the open easy session of its ISO week
- * that it covers: the longest, then the nearest in date. Null: a run in more (AD4).
+ * AD7: a run no session matched, run easy (no more than AD3's fast minutes), counts for the open easy session of its ISO
+ * week that it covers: the longest, then the nearest in date. Null: a run in more (AD4). Length alone is no reason to
+ * refuse: an easy 90 min is the long run done early.
  */
 export function standsFor(st: State, run: Activity, hrMax?: number): Session | null {
-  if (readRun(run, paces(st.vdot), hrMax).hard) return null;
+  if (readRun(run, paces(st.vdot), hrMax).fastMin > FAST_MIN) return null;
   const gap = (s: Session): number => Math.abs(daysBetween(s.start, run.start));
   const covered = st.sessions.filter(
     (s) =>

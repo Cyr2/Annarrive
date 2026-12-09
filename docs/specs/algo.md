@@ -908,7 +908,7 @@ adaptToRun(st: State, run: Activity, now: string, ctx: { sessionId?; history: Ac
 | AD4 | Course plus longue que prévu, ou en plus : si la semaine (couru + prévu) dépasse 1,10 × la charge chronique (G2), les footings E et RECUP à venir raccourcissent, priorité la plus basse d'abord, jusqu'à leur plancher (30 et 20 min, G2b). Ni les Q ni la L | 1,10 | Damsted 2019 ; G2, G2b | OBS |
 | AD5 | Plus facile, plus court, comme prévu ou sauté : rien ne change, rien n'est rattrapé | | EV16, EV21 ; TrainAsONE (« des données, pas des dettes ») | CONS |
 | AD6 | Le ressenti garde ce qu'elle a couru (`rpeDone`, `paceRatio`) : SG4 et RC5 ne lisent que les séances faciles courues facilement ; RC13 lit les séances faciles courues vite | | Foster 2001 | ECR |
-| AD7 | Course faite hors du plan (aucune séance par EV35 a et b) : si elle n'est pas un jour dur (AD1, AD3), elle compte pour la séance facile encore prévue (E, RECUP, L, avec ou sans accélérations) de sa semaine ISO qu'elle couvre, d'une durée prévue de 90 % de la course au plus : la plus longue, à égalité la plus proche en date. Rattachée par EV35, elle n'est plus une course en plus (pas d'AD4 pour elle). Aucune candidate : course en plus (AD4). Un jour dur garde AD3 | 90 % | décision produit (club, sortie plus longue : la semaine suit le réalisé) ; EV16 | OP |
+| AD7 | Course faite hors du plan (aucune séance par EV35 a et b) : si elle n'est pas rapide (au plus les minutes rapides d'AD3 ; sa longueur seule ne compte pas, 90 min faciles sont la sortie longue faite plus tôt), elle compte pour la séance facile encore prévue (E, RECUP, L, avec ou sans accélérations) de sa semaine ISO qu'elle couvre, d'une durée prévue de 90 % de la course au plus : la plus longue, à égalité la plus proche en date. Rattachée par EV35, elle n'est plus une course en plus (pas d'AD4 pour elle). Aucune candidate : course en plus (AD4). Un jour dur garde AD3 | 90 % | décision produit (club, sortie plus longue : la semaine suit le réalisé) ; EV16 | OP |
 
 ### Tests
 
@@ -925,6 +925,7 @@ adaptToRun(st: State, run: Activity, now: string, ctx: { sessionId?; history: Ac
 | AD-9 | Footing noté `hard` couru en tempo ; couru à l'allure E | pas de SG4 ; SG4 |
 | AD-10 | 60 min en E mardi ; E de 30 min jeudi, L de 40 min dimanche (01/12) | la L, rattachée mardi (EV35) |
 | AD-11 | 40 min en E mardi ; E 45 min mercredi, RECUP 30 min vendredi, E 30 min dimanche ; puis 41 min | RECUP (la plus proche des deux 30 min) ; l'E de mercredi |
+| AD-13 | 90 min en E mardi ; L de 60 min dimanche | la L |
 | AD-12 | Tempo mardi ; 30 min pour un E de 45 ; course de la semaine d'avant ; seulement un T ou un E sauté | aucune (AD3, AD4) |
 
 ---

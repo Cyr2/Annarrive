@@ -153,6 +153,10 @@ describe("standsFor (AD7)", () => {
     expect(at(footing(`${TUE}T11:06`, 41), sessions)).toBe("wed");
   });
 
+  it("counts an easy run longer than 75 min for the long run it covers (AD-13)", () => {
+    expect(at(footing(`${TUE}T09:00`, 90), [long("sun", `${SUN}T10:00`, 60)])).toBe("sun");
+  });
+
   it("leaves a hard run, a too short one, another week and quality sessions to AD3 and AD4 (AD-12)", () => {
     const wed = easy("wed", `${WED}T18:00`, 45);
     expect(at(tempo(`${TUE}T18:00`), [wed])).toBeNull();
