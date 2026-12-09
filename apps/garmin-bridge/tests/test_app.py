@@ -102,6 +102,13 @@ def test_older_activities_are_read_one_page_at_a_time(garmin):
     assert client.get("/activities?start=-1", headers=AUTH).status_code == 422
 
 
+def test_activity_keeps_the_workout_it_was_started_from(garmin):
+    garmin.get_activities.return_value = [{"activityId": 7, "workoutId": 1784487323}, {"activityId": 8}]
+    started, free = client.get("/activities", headers=AUTH).json()
+    assert started["workoutId"] == 1784487323
+    assert free["workoutId"] is None
+
+
 def test_activity_limit_is_bounded(garmin):
     assert client.get("/activities?limit=0", headers=AUTH).status_code == 422
 

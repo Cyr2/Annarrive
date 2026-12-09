@@ -588,6 +588,21 @@ export const coachAdapter: CoachPort = {
     return { ...fromResult(st, r, now), note: adaptationNote(r, run, planned), ...(until ? { until } : {}) };
   },
 
+  standsFor(st, run) {
+    if (!st.fitness) return null;
+    const hrMax = hrMaxOf(st.activities);
+    return coach.standsFor(toState(st, mondayOf(dateOf(run.start)), true), run, hrMax)?.id ?? null;
+  },
+
+  linkRun(st, run, sessionId, now, workout) {
+    const r = coach.linkRun(toState(st, mondayOf(dateOf(run.start)), true), run, sessionId, workout);
+    const session = st.sessions.find((s) => s.id === sessionId);
+    const result = fromResult(st, r, now);
+    if (result.refusal || !session) return result;
+    const note = `Ta course de ${dayName(run.start)} compte pour ${yours(session.type)} de ${dayName(session.start)}.`;
+    return { ...result, note, until: dateOf(run.start) };
+  },
+
   readFeel(session, run, vdot) {
     // shortcut: pace only, the heart rate of a lap is not read here (AD1 reads it on the week's adaptation).
     const ratio = coach.paceRatio(toSession(session), run);

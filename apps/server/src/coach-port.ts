@@ -171,6 +171,13 @@ export interface CoachPort {
    * session (AD3), more volume than planned shortens the easy runs ahead (AD4); nothing is ever made up (AD5).
    */
   adaptToRun(st: CoachState, run: Activity, now: string): RunAdaptation;
+  /** M10 AD7: the open easy session of its week an easy run no session matched counts for, or null (a run in more). */
+  standsFor(st: CoachState, run: Activity): string | null;
+  /**
+   * M7 `linkRun` (EV35): the run counts for the session, which takes the run's start on another day. `workout`: the
+   * watch ran its workout, whatever its week. The note says it for Aujourd'hui.
+   */
+  linkRun(st: CoachState, run: Activity, sessionId: string, now: string, workout: boolean): RunAdaptation;
   /** AD1 and RC13 on one synced run: its RPE as done and her speed over the session's target. */
   readFeel(session: PlannedSession, run: Activity, vdot: number): RunFeel;
   /** RC9 without a proposal: the sessions still ahead take the paces of `st.fitness`, nothing moves, nothing is added. */

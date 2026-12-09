@@ -122,6 +122,8 @@ export const passThroughCoach: CoachPort = {
   repaceRanges: (st) => ({ state: st, changes: [], warnings: [] }),
   setAsideRefusal: coachAdapter.setAsideRefusal,
   adaptToRun: (st) => ({ state: st, changes: [], warnings: [] }),
+  standsFor: coachAdapter.standsFor,
+  linkRun: coachAdapter.linkRun,
   readFeel: () => ({}),
 };
 

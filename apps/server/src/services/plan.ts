@@ -30,7 +30,14 @@ import type {
 } from "@annarrive/protocol";
 import { agreeWith, DEFAULT_TRAVEL_MIN, sessionNames, sessionWhy } from "@annarrive/protocol";
 import { z } from "zod";
-import { type CoachPort, type CoachResult, type CoachState, type DailyDecisionResult, slotFor } from "../coach-port.ts";
+import {
+  type CoachPort,
+  type CoachResult,
+  type CoachState,
+  type DailyDecisionResult,
+  type RunAdaptation,
+  slotFor,
+} from "../coach-port.ts";
 import { InvalidInputError, NotFoundError, ReadOnlyError } from "../errors.ts";
 import { WATCH_FAILING_SINCE, watchLink, watchStatus } from "../garmin/workout.ts";
 import type { Activity, Stores } from "../storage/stores.ts";
@@ -785,10 +792,44 @@ export class PlanService {
   adaptToRun(run: Activity): ChangeResponse | null {
     const before = this.coachState();
     const result = this.#coach.adaptToRun(before, run, this.#now());
-    if (!result.note || !result.until) return null;
     // The note already says where the session went (AD3 moves one at most).
-    const moved = result.changes.find((c) => c.ruleId === "AD3")?.sessionId;
-    const response = this.#commit(result.note, [], before, result, moved);
+    return this.#noted(result, [], before, result.changes.find((c) => c.ruleId === "AD3")?.sessionId);
+  }
+
+  /** AD7: the open easy session of its week a run no session matched counts for, or null. */
+  standsFor(run: Activity): string | null {
+    return this.#coach.standsFor(this.coachState(), run);
+  }
+
+  /** EV35: a session a run may still count for: planned, or done (« Oui, je l'ai faite ») with no run yet. */
+  openForRun(s: PlannedSession): boolean {
+    const day = dateOf(s.start);
+    const runs = () => this.#stores.activity.overlapping(`${day}T00:00`, `${addDays(day, 1)}T00:00`);
+    return s.status === "planned" || (s.status === "done" && !runs().some((a) => a.sessionId === s.id));
+  }
+
+  /**
+   * EV35: the run counts for this session, with the run's link, as one change Annuler takes back whole. On another
+   * day the session takes the run's start. `workout`: the watch ran its workout, whatever its week.
+   */
+  linkRun(runId: string, sessionId: string, workout = false): ChangeResponse {
+    const run = this.#stores.activity.get(runId);
+    if (!run) throw new NotFoundError("Cette course est introuvable.");
+    if (run.sessionId) throw new InvalidInputError("Cette course compte déjà pour une séance.");
+    const session = this.#stores.plannedSession.get(sessionId);
+    if (session && !this.openForRun(session))
+      throw new InvalidInputError("Une autre course compte déjà pour cette séance.");
+    const before = this.coachState();
+    const result = this.#coach.linkRun(before, run, sessionId, this.#now(), workout);
+    if (result.refusal) throw new InvalidInputError(result.refusal);
+    const link = { table: "activity" as const, id: run.id, after: { ...run, sessionId } };
+    return this.#noted(result, [link], before, sessionId) ?? { change: null, warnings: [] };
+  }
+
+  /** Records what a synced run changed and keeps its line for Aujourd'hui until the day it concerns. */
+  #noted(result: RunAdaptation, writes: PlanWrite[], before: CoachState, movedId?: string): ChangeResponse | null {
+    if (!result.note || !result.until) return null;
+    const response = this.#commit(result.note, writes, before, result, movedId);
     if (response.change)
       this.#stores.meta.put({ id: ADAPT_NOTE, value: `${response.change.id}|${result.until}|${result.note}` });
     return response;

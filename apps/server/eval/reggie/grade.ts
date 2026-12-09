@@ -61,6 +61,7 @@ export const MODIFYING = [
   "cancel_class",
   "change_goal",
   "explain_session",
+  "link_run",
 ] as const;
 
 const KNOWN = new Set([

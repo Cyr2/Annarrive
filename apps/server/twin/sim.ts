@@ -381,7 +381,9 @@ function checkFuture(ctx: Context, before: PlannedSession[], kind: string): void
       if (s.start > now && active(s)) m.set(mondayOf(dateOf(s.start)), (m.get(mondayOf(dateOf(s.start))) ?? 0) + 1);
     return m;
   };
-  const was = weekCount(before);
+  // EV35, AD7: a run done earlier counts for a session ahead, which leaves the days to come.
+  const ran = new Set(ahead.filter((s) => after.get(s.id)?.status === "done").map((s) => s.id));
+  const was = weekCount(before.filter((s) => !ran.has(s.id)));
   const is = weekCount(upcomingAll(ctx));
   for (const [monday, n] of was) {
     const left = is.get(monday) ?? 0;

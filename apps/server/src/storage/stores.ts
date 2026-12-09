@@ -61,6 +61,8 @@ export const activitySchema = z.object({
   /** Garmin self-evaluation, 1 to 10. */
   rpe: z.number().optional(),
   sessionId: z.string().optional(),
+  /** The Garmin workout she started it from: the session it counts for (EV35). */
+  workoutId: z.number().int().optional(),
   /** Garmin laps, read once per run: the best efforts of F18 are found in them. */
   laps: z.array(z.object({ durMin: z.number(), distM: z.number(), avgHr: z.number().optional() })).optional(),
   /**

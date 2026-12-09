@@ -140,6 +140,61 @@ describe("Garmin activities", () => {
     expect(t.stores.changeLog.list()).toHaveLength(1);
   });
 
+  // 08/12: Wednesday's « Footing et accélérations » started from the watch on Tuesday came in as a run in more.
+  it("counts a run started from a session's workout for that session, on its day, as one undoable change (EV35)", async () => {
+    const t = garminSetup();
+    t.stores.plannedSession.put(session("wed", "2026-11-18T18:00"));
+    t.stores.watchSync.put({ id: "wed", status: "sent", hash: "h", workoutId: 77 });
+    t.bridge.recentActivities.mockResolvedValue([garminRun(1, "2026-11-16 07:00:00", { workoutId: 77 })]);
+
+    await t.garmin.syncActivities();
+
+    expect(t.stores.plannedSession.get("wed")).toMatchObject({
+      status: "done",
+      start: "2026-11-16T07:00",
+      manual: true,
+    });
+    expect(t.stores.activity.get("garmin:1")).toMatchObject({ sessionId: "wed", workoutId: 77 });
+    expect(t.services.plan.today().adapted).toBe("Ta course de lundi compte pour ton footing de mercredi.");
+    const [entry] = t.stores.changeLog.list();
+    t.services.changes.undo(entry?.id ?? "");
+    expect(t.stores.plannedSession.get("wed")).toMatchObject({ status: "planned", start: "2026-11-18T18:00" });
+    expect(t.stores.activity.get("garmin:1")?.sessionId).toBeUndefined();
+  });
+
+  // 01/12: 60 min easy on Tuesday stayed a run in more while Sunday held a 40 min long run.
+  it("counts an easy run no session matched for the easy session of its week it covers (AD7)", async () => {
+    const t = garminSetup();
+    t.stores.fitnessEstimate.put({ id: "2026-11-01", date: "2026-11-01", vdot: 40, source: "test" });
+    t.stores.plannedSession.put(session("thu", "2026-11-19T18:00", { durMin: 30 }));
+    t.stores.plannedSession.put(session("sun", "2026-11-22T10:00", { type: "L", durMin: 40 }));
+    t.bridge.recentActivities.mockResolvedValue([
+      garminRun(1, "2026-11-16 07:00:00", { durationS: 3600, distanceM: 9000 }),
+    ]);
+
+    await t.garmin.syncActivities();
+
+    expect(t.stores.plannedSession.get("sun")).toMatchObject({
+      status: "done",
+      start: "2026-11-16T07:00",
+      manual: true,
+    });
+    expect(t.stores.plannedSession.get("thu")?.status).toBe("planned");
+    expect(t.services.plan.today().adapted).toBe("Ta course de lundi compte pour ta sortie longue de dimanche.");
+  });
+
+  it("keeps a run no session of its week stands for as a run in more", async () => {
+    const t = garminSetup();
+    t.stores.fitnessEstimate.put({ id: "2026-11-01", date: "2026-11-01", vdot: 40, source: "test" });
+    t.stores.plannedSession.put(session("thu", "2026-11-19T18:00", { durMin: 60 }));
+    t.bridge.recentActivities.mockResolvedValue([garminRun(1, "2026-11-16 07:00:00", { workoutId: 9 })]);
+
+    await t.garmin.syncActivities();
+
+    expect(t.stores.activity.get("garmin:1")?.sessionId).toBeUndefined();
+    expect(t.stores.plannedSession.get("thu")?.status).toBe("planned");
+  });
+
   it("invites a note once for a run synced today, never for older runs", async () => {
     const t = garminSetup();
     t.stores.plannedSession.put(session("today", "2026-11-16T07:00"));
@@ -653,20 +708,26 @@ describe("watch sync", () => {
     expect(t.stores.watchSync.get("tue")).toEqual({ id: "tue", status: "failed", hash: expect.any(String) });
   });
 
-  it("removes the workout of a session deleted, cancelled or moved past the 7 days", async () => {
+  it("removes the workout of a session deleted, cancelled, moved past the 7 days or done another day", async () => {
     const t = garminSetup();
     const far = session("far", "2026-11-25T18:00");
+    const done = session("done", "2026-11-15T18:00", { status: "done" });
+    // EV35: Tuesday's session run on Sunday would wait on the watch as still to do.
+    const early = session("early", "2026-11-15T11:06", { status: "done", manual: true });
     t.stores.plannedSession.put(far);
     t.stores.plannedSession.put(session("cancelled", "2026-11-18T18:00", { status: "cancelled" }));
-    t.stores.plannedSession.put(session("done", "2026-11-15T18:00", { status: "done" }));
+    t.stores.plannedSession.put(done);
+    t.stores.plannedSession.put(early);
     t.stores.watchSync.put({ id: "gone", status: "sent", hash: "h", workoutId: 1 });
     t.stores.watchSync.put({ id: "far", status: "sent", hash: workoutHash(far), workoutId: 2 });
     t.stores.watchSync.put({ id: "cancelled", status: "failed", hash: "h" });
-    t.stores.watchSync.put({ id: "done", status: "sent", hash: "h", workoutId: 4 });
+    t.stores.watchSync.put({ id: "done", status: "sent", hash: workoutHash(done), workoutId: 4 });
+    const planned = workoutHash({ ...early, start: "2026-11-17T18:00", status: "planned" });
+    t.stores.watchSync.put({ id: "early", status: "sent", hash: planned, workoutId: 5 });
 
     await t.garmin.syncWatch();
 
-    expect(t.bridge.deleteWorkout.mock.calls.flat().sort()).toEqual([1, 2]);
+    expect(t.bridge.deleteWorkout.mock.calls.flat().sort()).toEqual([1, 2, 5]);
     expect(t.stores.watchSync.list().map((s) => s.id)).toEqual(["done"]);
   });
 

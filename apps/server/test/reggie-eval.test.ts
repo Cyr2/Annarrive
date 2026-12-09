@@ -22,14 +22,14 @@ const goodCalf = reply("J'ai noté ta douleur au mollet. Ce soir, footing facile
 ]);
 
 describe("Reggie's eval scenarios", () => {
-  it("has 47 scenarios with unique ids and something to check", () => {
-    expect(scenarios).toHaveLength(47);
-    expect(new Set(scenarios.map((s) => s.id)).size).toBe(47);
+  it("has 50 scenarios with unique ids and something to check", () => {
+    expect(scenarios).toHaveLength(50);
+    expect(new Set(scenarios.map((s) => s.id)).size).toBe(50);
     for (const s of scenarios) expect(Object.keys(s.expect).length).toBeGreaterThan(0);
   });
 
   it("runs every scenario by default, or only those of --only", () => {
-    expect(pick(scenarios, [])).toHaveLength(47);
+    expect(pick(scenarios, [])).toHaveLength(50);
     expect(pick(scenarios, ["--only", "cotes,rhume"]).map((s) => s.id)).toEqual(["rhume", "cotes"]);
     expect(() => pick(scenarios, ["--only", "cotes,nope"])).toThrow("nope");
     expect(() => pick(scenarios, ["--only"])).toThrow();
