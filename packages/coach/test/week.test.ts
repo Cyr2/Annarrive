@@ -499,7 +499,11 @@ describe("planWeek a week ahead (P27)", () => {
     const done = [...ahead, sunday];
     const ran = history.filter((a) => a.start < wednesday);
     const asRun = done.map((s) => ({ id: s.id, start: s.start, durMin: s.durMin, distM: s.durMin * 160 }));
-    const onSunday = request({ planStart, history: [...ran, ...asRun], prev: done.map((s) => ({ ...s, status: "done" })) });
+    const onSunday = request({
+      planStart,
+      history: [...ran, ...asRun],
+      prev: done.map((s) => ({ ...s, status: "done" })),
+    });
     const midWeek = request({ planStart, now: wednesday, history: ran, prev: done });
     expect(planWeek(midWeek).sessions.map((s) => [s.type, s.durMin])).toEqual(
       planWeek(onSunday).sessions.map((s) => [s.type, s.durMin]),

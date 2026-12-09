@@ -66,6 +66,13 @@ export function proposeMeasured(
   return proposal("vdot", current, measured.vdot, "F10", [measured.source], now);
 }
 
+/**
+ * F10: a measured reading within RC1's 0.5 of a provisional level confirms it. It is recorded as measured, without a
+ * proposal: no pace changes by more than that noise, and the tests of weeks 2 to 4 stop.
+ */
+export const confirmsLevel = (current: number, measured: InitialFitness): boolean =>
+  measured.status === "measured" && Math.abs(measured.vdot - current) <= 0.5;
+
 export type KeySession = {
   session: Session;
   activity: Activity;

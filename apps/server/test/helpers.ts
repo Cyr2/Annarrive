@@ -113,6 +113,7 @@ export const passThroughCoach: CoachPort = {
   skipSession: (st, id) => withStatus(st, id, "skipped"),
   decisionDue: () => true,
   estimateFitness: () => null,
+  confirmLevel: () => null,
   evaluateRun: () => null,
   evaluateKeySessions: () => null,
   evaluateFeels: () => null,

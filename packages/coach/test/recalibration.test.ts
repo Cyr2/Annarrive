@@ -3,6 +3,7 @@ import type { Activity, DailySignal, KeySession, PastProposal } from "../src/ind
 import {
   acceptProposal,
   addDays,
+  confirmsLevel,
   evaluateFeels,
   evaluateKeySessions,
   evaluateRace,
@@ -378,6 +379,20 @@ describe("repaceRanges (C4)", () => {
     const r = repaceRanges(state([auto, hers], undefined, { vdot: 40 }), NOW);
     expect(r.state.sessions.map((s) => s.steps[0]?.target.paceSKm?.[0])).toEqual([paces(40).E, 368]);
     expect(r.changes.map((c) => c.sessionId)).toEqual(["auto"]);
+  });
+});
+
+describe("confirmsLevel (F10)", () => {
+  it("RC-38: a measured reading within 0.5 confirms a provisional level, not a provisional one nor one further away", () => {
+    const read = (vdot: number, status: "measured" | "provisional" = "measured") => ({
+      vdot,
+      status,
+      source: "effort:r",
+    });
+    expect(confirmsLevel(40, read(40.2))).toBe(true);
+    expect(confirmsLevel(40, read(39.5))).toBe(true);
+    expect(confirmsLevel(40, read(40.6))).toBe(false);
+    expect(confirmsLevel(40, read(40.2, "provisional"))).toBe(false);
   });
 });
 

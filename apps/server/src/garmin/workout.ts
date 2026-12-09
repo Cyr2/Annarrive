@@ -78,7 +78,9 @@ export function touchesWatch(mutations: { table: string; before: unknown; after:
       m.table === "planned_session" &&
       [m.before, m.after].some((doc) => {
         const parsed = plannedSessionSchema.safeParse(doc);
-        return parsed.success && dateOf(parsed.data.start) >= today && dateOf(parsed.data.start) < addDays(today, WATCH_DAYS);
+        return (
+          parsed.success && dateOf(parsed.data.start) >= today && dateOf(parsed.data.start) < addDays(today, WATCH_DAYS)
+        );
       }),
   );
 }

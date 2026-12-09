@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { buildSession, isHard, paces } from "@annarrive/coach";
+import { buildSession, isHard, paces, predictTime } from "@annarrive/coach";
 import {
   type CalendarEvent,
   changeResponseSchema,
@@ -201,6 +201,34 @@ describe("coach adapter: two weeks ahead (P27)", () => {
     // Annuler on the last skip gives back next week as it was.
     expect((await t.call("POST", `/api/changes/${skipped.change?.id}/undo`)).status).toBe(200);
     expect(minutes(next())).toBe(skipped.next);
+  });
+
+  it("F10: a provisional level a race reads within 0.5 is recorded as measured at the Sunday build, no test", async () => {
+    const t = await ready({ onboarded: true });
+    t.setNow(SUNDAY_6PM);
+    history(t, "2026-11-16");
+    await t.call("PUT", "/api/program", { goal: { distanceM: 21097.5, date: "2027-03-14" } });
+    const provisional = { id: "2026-11-15", date: "2026-11-15", vdot: 40, source: "declared", provisional: true };
+    t.stores.fitnessEstimate.put(provisional);
+    const race = (id: string, vdot: number) => ({
+      id,
+      start: "2026-11-21T10:00",
+      durMin: predictTime(vdot, 10000),
+      distM: 10000,
+      isRace: true,
+      avgHr: 175,
+    });
+    t.stores.activity.put(race("race", 40.2));
+    t.setNow(new Date("2026-11-22T17:00:00Z"));
+    await t.services.plan.buildNextWeek();
+    expect(t.stores.fitnessEstimate.list().at(-1)).toMatchObject({ vdot: 40.2, provisional: false });
+    const next = t.services.plan.coachState().sessions.filter((s) => s.start >= "2026-11-23");
+    expect(next.some((s) => s.type === "TEST")).toBe(false);
+    // Two points away, the level waits for her answer to the proposal (F10, RC11).
+    t.stores.fitnessEstimate.put({ ...provisional, id: "2026-11-22", date: "2026-11-22" });
+    t.stores.activity.put(race("race", 42));
+    await t.services.plan.buildNextWeek();
+    expect(t.stores.fitnessEstimate.list().at(-1)).toMatchObject({ vdot: 40, provisional: true });
   });
 
   it("P-45: a run synced as planned rebuilds next week silently; Monday builds the week after without a word", async () => {

@@ -31,7 +31,14 @@ describe("Scheduler", () => {
       createJobs({ refreshTimetable, buildNextWeek, buildWeekAfter, backup: vi.fn(), ...garmin }),
       () => now,
     );
-    return { scheduler, refreshTimetable, buildNextWeek, buildWeekAfter, garmin, set: (iso: string) => (now = new Date(iso)) };
+    return {
+      scheduler,
+      refreshTimetable,
+      buildNextWeek,
+      buildWeekAfter,
+      garmin,
+      set: (iso: string) => (now = new Date(iso)),
+    };
   }
 
   it("polls recovery from 5:00 to 9:45, checks the morning decision every 5 minutes, syncs runs and the watch on their beat", async () => {

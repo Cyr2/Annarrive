@@ -513,6 +513,14 @@ export const coachAdapter: CoachPort = {
     return f && { vdot: f.vdot, source: f.source, provisional: f.status === "provisional" };
   },
 
+  confirmLevel(st, vo2max, now) {
+    if (!st.fitness?.provisional) return null;
+    const measured = initialFitness(st, vo2max, now);
+    return measured && coach.confirmsLevel(st.fitness.vdot, measured)
+      ? { vdot: measured.vdot, source: measured.source, provisional: false }
+      : null;
+  },
+
   evaluateRun(st, run, past, now) {
     const fitness = st.fitness;
     if (!fitness || run.setAside) return null;

@@ -706,13 +706,27 @@ export class PlanService {
   /** P27: the next week as the coach builds it from `st`, what Anna fixed kept; `st` itself before onboarding or a level. */
   #ahead(st: CoachState): CoachState {
     if (!st.fitness || !this.onboarding().done) return st;
-    return this.#coach.buildWeek(st, this.#nextMonday(), this.#now()).state;
+    return this.#coach.buildWeek(this.#confirmed(st), this.#nextMonday(), this.#now()).state;
+  }
+
+  /** F10 at each week build: a provisional level a measured reading confirms within 0.5 is measured from now on. */
+  #confirmed(st: CoachState): CoachState {
+    const now = this.#now();
+    const level = this.#coach.confirmLevel(st, this.#vo2max(), now);
+    return level ? { ...st, fitness: { ...level, id: dateOf(now), date: dateOf(now) } } : st;
   }
 
   /** P27, Monday 00:05: the week after the one starting is built, without a word to Anna. */
   buildWeekAfter(): ChangeResponse {
     const before = this.coachState();
-    return this.#commit("Semaine suivante préparée", [], before, { state: before, changes: [], warnings: [] }, null, "rebuild");
+    return this.#commit(
+      "Semaine suivante préparée",
+      [],
+      before,
+      { state: before, changes: [], warnings: [] },
+      null,
+      "rebuild",
+    );
   }
 
   /** Sunday 18:00 job (algo.md cycle 0.1); `notice` is the notification's text, the week in numbers (BR7). */
@@ -724,7 +738,7 @@ export class PlanService {
       "Ta semaine est prête",
       [],
       before,
-      this.#coach.buildWeek(before, this.#nextMonday(), this.#now()),
+      this.#coach.buildWeek(this.#confirmed(before), this.#nextMonday(), this.#now()),
     );
     // Once a week, even when a change earlier in the week had already built it (audit parcours réel G3).
     const week = this.#nextMonday();
@@ -967,7 +981,8 @@ export class PlanService {
       movedId === null
         ? []
         : movedSessions(before, result).filter(
-            ([old, s]) => s.id !== movedId && !(next && dateOf(old.start) >= nextMonday && dateOf(s.start) >= nextMonday),
+            ([old, s]) =>
+              s.id !== movedId && !(next && dateOf(old.start) >= nextMonday && dateOf(s.start) >= nextMonday),
           );
     const state = next === "rebuild" ? this.#ahead(result.state) : result.state;
     const stateWrites: PlanWrite[] =
