@@ -157,6 +157,16 @@ describe("standsFor (AD7)", () => {
     expect(at(footing(`${TUE}T09:00`, 90), [long("sun", `${SUN}T10:00`, 60)])).toBe("sun");
   });
 
+  it("counts a fast run for the open quality session of the day before or after, never the long run (EV-38)", () => {
+    const thu = `${addDays(MONDAY, 3)}T18:00`;
+    expect(at(tempo(`${TUE}T18:00`), [hard("t", `${WED}T18:00`, 50)])).toBe("t");
+    expect(at(tempo(`${WED}T18:00`), [hard("mon", `${MONDAY}T18:00`), hard("thu", thu)])).toBe("thu");
+    expect(at(tempo(`${TUE}T18:00`), [hard("t", thu)])).toBeNull();
+    expect(at(tempo(`${TUE}T18:00`), [hard("t", `${WED}T18:00`, 100)])).toBeNull();
+    expect(at(tempo(`${TUE}T18:00`), [long("l", `${WED}T18:00`, 60)])).toBeNull();
+    expect(at(tempo(`${addDays(MONDAY, 6)}T18:00`), [hard("next", `${addDays(MONDAY, 7)}T18:00`)])).toBeNull();
+  });
+
   it("leaves a hard run, a too short one, another week and quality sessions to AD3 and AD4 (AD-12)", () => {
     const wed = easy("wed", `${WED}T18:00`, 45);
     expect(at(tempo(`${TUE}T18:00`), [wed])).toBeNull();

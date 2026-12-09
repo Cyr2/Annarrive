@@ -121,6 +121,8 @@ export interface CoachPort {
   confirmDone(st: CoachState, id: string, now: string): CoachResult;
   /** M7 `skipSession` (EV21): « Passer cette séance », never made up. */
   skipSession(st: CoachState, id: string, now: string): CoachResult;
+  /** M7 `detectMissed` (EV16) right after a sync: the sessions of the days over still planned are missed, never made up. */
+  detectMissed(st: CoachState, now: string): CoachResult;
   /**
    * M5 `readiness` (`baseline`, `dailySignals`, `dailyDecision`) for today's session. `signals` holds
    * the stored days of the last 4 weeks, oldest first, today last when Garmin had it. Never makes a

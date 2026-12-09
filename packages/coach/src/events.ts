@@ -192,7 +192,9 @@ type HealthReport = Exclude<Unavailable, { reason: "no_time" } | { reason: "tire
 function healthOf(st: State, r: HealthReport, today: string): { health: Health; warnings: Warning[] } {
   if (r.reason === "sick") {
     const sick = r.feverOrChest;
-    const health: Health = { kind: sick ? "sick" : "cold", since: today };
+    const kind = sick ? "sick" : "cold";
+    // Said again while it lasts (to run despite the fever, EV9): the fever still started when it did (B1, EV13).
+    const health: Health = { kind, since: st.health.kind === kind ? st.health.since : today };
     return { health, warnings: [{ ruleId: sick ? "EV9" : "EV10", message: sick ? ADVICE.sick : ADVICE.cold }] };
   }
   const { health, orient } = painHealth(st, r, today);
@@ -423,7 +425,7 @@ export function logFeel(st: State, sessionId: string, feel: Feel, run?: Activity
     ? [
         {
           ruleId: "RC5",
-          message: "Tes trois derniers footings t'ont paru durs : je te conseille de les courir plus doucement",
+          message: "Tes trois derniers footings t'ont paru durs : je te propose un test pour régler tes allures",
         },
       ]
     : [];
@@ -461,11 +463,11 @@ export function skipSession(st: State, id: string): Result {
 /**
  * EV35: the run counts for this session; on another day the session takes the run's start, as a run she moved
  * (EV16). `workout`: the watch ran this session's workout, whatever its week; else only a session of the run's ISO
- * week. Refused for a session neither planned nor done.
+ * week. Refused for a session neither planned, missed (its run came late) nor done.
  */
 export function linkRun(st: State, run: Activity, id: string, workout = false): Result {
   const s = st.sessions.find((x) => x.id === id);
-  if (!s || (s.status !== "planned" && s.status !== "done"))
+  if (!s || !["planned", "missed", "done"].includes(s.status))
     return refuse(st, id, "Cette séance n'est plus à faire", "EV35");
   if (!workout && mondayOf(s.start) !== mondayOf(run.start))
     return refuse(st, id, "Cette course n'est pas de la même semaine que la séance", "EV35");

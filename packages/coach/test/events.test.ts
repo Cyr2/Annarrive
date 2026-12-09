@@ -155,6 +155,13 @@ describe("health: advise, never block (EV9 to EV13)", () => {
     expect(adaptForHealth(sixBy800("q", "2026-11-25T18:00"), sick, "2026-11-25", P40).type).toBe("E");
   });
 
+  it("keeps the day the fever started when she says it again to run on day 2 (EV-9b)", () => {
+    const st = state([easy("e2", "2026-11-24T18:00")], [], { health: sick });
+    const r = reportUnavailable(st, { reason: "sick", feverOrChest: true }, "2026-11-24T08:00");
+    expect(r.state.health).toEqual(sick);
+    expect(r.options?.jog).toMatchObject({ type: "E", durMin: 22 });
+  });
+
   it("returns with easy runs for 3 days, then the first Q one notch easier", () => {
     const r = feelBetter(state([], [], { health: sick }), "2026-11-27T08:00");
     const h = r.state.health;
@@ -387,6 +394,11 @@ describe("linkRun (EV35)", () => {
     const skipped = linkRun(state([{ ...wed, status: "skipped" }]), run, "wed");
     expect(skipped).toMatchObject({ ok: false, changes: [] });
     expect(linkRun(state([wed]), run, "nope").warnings[0]?.ruleId).toBe("EV35");
+  });
+
+  it("takes a run Garmin had after the sync that marked its session missed (EV-37)", () => {
+    const missed = linkRun(state([{ ...wed, status: "missed" }]), run, "wed");
+    expect(missed.state.sessions[0]).toMatchObject({ status: "done", start: run.start });
   });
 });
 

@@ -40,6 +40,8 @@ const SHORTER = 0.8;
 const SPACING_H = 48;
 /** AD7: a run covers a session when it lasts 90 % of it or more. */
 const COVERS = 0.9;
+/** EV16: a run of half the planned duration or more counts for a session. */
+const EV16_SHARE = 0.5;
 const EASY_TYPES: RunType[] = ["E", "RECUP", "L"];
 /** RC13: easy runs 3 % faster than their target (the RC4 band, mirrored). */
 export const FAST_RATIO = 1.03;
@@ -127,21 +129,23 @@ export function feelLog(s: Session, a: Activity, feel: Feel, p: Paces, hrMax?: n
 }
 
 /**
- * AD7: a run no session matched, run easy (no more than AD3's fast minutes), counts for the open easy session of its ISO
- * week that it covers: the longest, then the nearest in date. Null: a run in more (AD4). Length alone is no reason to
- * refuse: an easy 90 min is the long run done early.
+ * EV35 (c): a fast run no session matched is the open quality session of the day before or after in its ISO week,
+ * the nearest, when it lasts half of it or more (EV16). AD7: an easy run (no more than AD3's fast minutes) counts for
+ * the open easy session of its ISO week that it covers: the longest, then the nearest in date. Null: a run in more
+ * (AD3, AD4). Length alone is no reason to refuse: an easy 90 min is the long run done early.
  */
 export function standsFor(st: State, run: Activity, hrMax?: number): Session | null {
-  if (readRun(run, paces(st.vdot), hrMax).fastMin > FAST_MIN) return null;
   const gap = (s: Session): number => Math.abs(daysBetween(s.start, run.start));
-  const covered = st.sessions.filter(
-    (s) =>
-      s.status === "planned" &&
-      s.start !== "" &&
-      EASY_TYPES.includes(s.type) &&
-      mondayOf(s.start) === mondayOf(run.start) &&
-      run.durMin >= COVERS * s.durMin,
+  const open = st.sessions.filter(
+    (s) => s.status === "planned" && s.start !== "" && mondayOf(s.start) === mondayOf(run.start),
   );
+  if (readRun(run, paces(st.vdot), hrMax).fastMin > FAST_MIN) {
+    const quality = open.filter(
+      (s) => isHard(s) && s.type !== "L" && gap(s) <= 1 && run.durMin >= EV16_SHARE * s.durMin,
+    );
+    return quality.sort((a, b) => gap(a) - gap(b))[0] ?? null;
+  }
+  const covered = open.filter((s) => EASY_TYPES.includes(s.type) && run.durMin >= COVERS * s.durMin);
   return covered.sort((a, b) => b.durMin - a.durMin || gap(a) - gap(b))[0] ?? null;
 }
 

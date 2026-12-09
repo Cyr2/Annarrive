@@ -148,18 +148,18 @@ function easyRun(type: "E" | "RECUP" | "L", durMin: number, c: BuildCtx): Step[]
   if (c.strides) {
     steps.push(
       step("strides", STRIDE_MIN, "R", c.paces, 3, { reps: STRIDES_REPS }),
-      step("recover", STRIDE_BACK_MIN, "E", c.paces, 1, { reps: STRIDES_REPS - 1 }),
+      step("recover", STRIDE_BACK_MIN, "E", c.paces, 1, { reps: STRIDES_REPS }),
     );
   }
   return steps;
 }
 
-/** 6 strides of 20 s, a 1 min jog between them (Daniels: relaxed, never a sprint without a rest), at the end of a footing. */
+/** 6 strides of 20 s, each followed by a 1 min jog (Daniels: relaxed, never a sprint without a rest), at the end of a footing. */
 const STRIDE_MIN = 20 / 60;
 const STRIDE_BACK_MIN = 1;
 const STRIDES_REPS = 6;
-/** What they take: 6 × 20 s + 5 × 1 min, whole minutes (C1). */
-export const STRIDES_MIN = 7;
+/** What they take: 6 × 20 s + 6 × 1 min, whole minutes (C1). */
+export const STRIDES_MIN = 8;
 
 /** P12: the fast finish of a development long run, at marathon pace (McMillan: 10 to 15 min; Runna: progression). */
 const FINISH_MIN = 10;
@@ -262,13 +262,15 @@ const SPRINT_BACK_MIN = 1.5;
 const SPRINT_COOLDOWN_MIN = 10;
 
 function sprints(durMin: number, c: BuildCtx): Step[] {
-  const reps = Math.min(6 + 2 * c.progressionStep, 10);
-  const block = reps * SPRINT_MIN + (reps - 1) * SPRINT_BACK_MIN;
+  // A deload week counts no load week of its own: it keeps the number of sprints of the week before (P9).
+  const loads = c.deload ? Math.max(0, c.progressionStep - 1) : c.progressionStep;
+  const reps = Math.min(6 + 2 * loads, 10);
+  const block = reps * (SPRINT_MIN + SPRINT_BACK_MIN);
   const warmup = Math.max(10, Math.floor(durMin - block - SPRINT_COOLDOWN_MIN));
   return [
     step("warmup", warmup, "E", c.paces, RPE.E),
     step("strides", SPRINT_MIN, "R", c.paces, 8, { reps }),
-    step("recover", SPRINT_BACK_MIN, "E", c.paces, 1, { reps: reps - 1 }),
+    step("recover", SPRINT_BACK_MIN, "E", c.paces, 1, { reps }),
     step("cooldown", SPRINT_COOLDOWN_MIN, "E", c.paces, RPE.E),
   ];
 }

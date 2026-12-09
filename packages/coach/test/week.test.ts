@@ -226,8 +226,8 @@ describe("planWeek (cycle 0.1 buildWeek)", () => {
     );
     expect(sessions.map((s) => [s.type, s.durMin])).toEqual([
       ["L", 50],
-      ["E", 29.5],
       ["E", 30],
+      ["E", 29],
     ]);
   });
 

@@ -131,6 +131,8 @@ export class GarminService {
       if (current(run)) this.#plan.adaptToRun(run);
       if (dateOf(run.start) === today) await this.#notifications.runSynced();
     }
+    // EV16: once every run is linked, a session of a day over that none counted for is missed.
+    this.#plan.markMissed();
     await this.#backfill();
   }
 
@@ -163,7 +165,7 @@ export class GarminService {
     return doc;
   }
 
-  /** EV35 (a) on another day, else AD7: the session the run counts for, linked; undefined for a run in more. */
+  /** EV35 (a) on another day, else (c) and AD7: the session the run counts for, linked; undefined for a run in more. */
   #linkElsewhere(run: Activity, byWorkout: PlannedSession | undefined): string | undefined {
     const id = byWorkout?.id ?? this.#plan.standsFor(run);
     if (!id) return undefined;
@@ -361,7 +363,7 @@ export class GarminService {
 
   /**
    * EV35: the session whose workout the watch ran, whatever its day, else the open session of the same day that
-   * starts closest to the run. A session she confirmed with « Oui, je l'ai faite » before her run synced is still
+   * starts closest to the run and that it lasts half of (EV16). A session she confirmed with « Oui, je l'ai faite » before her run synced is still
    * that run's (audit 26/11).
    */
   #matchingSession(run: Activity): PlannedSession | undefined {
@@ -374,7 +376,7 @@ export class GarminService {
     const day = dateOf(run.start);
     return this.#stores.plannedSession
       .overlapping(`${day}T00:00`, `${addDays(day, 1)}T00:00`)
-      .filter((s) => dateOf(s.start) === day && open(s))
+      .filter((s) => dateOf(s.start) === day && run.durMin >= 0.5 * s.durMin && open(s))
       .sort((a, b) => minutesApart(a.start, run.start) - minutesApart(b.start, run.start))[0];
   }
 

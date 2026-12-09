@@ -11,9 +11,9 @@ test("Détail de séance : étapes comme sur la montre, une allure avec son unit
   const steps = sheet.locator("ol").first();
   await expect(steps).toContainText(/Répéter \d+ fois/);
   await expect(sheet).not.toContainText("Ressenti");
-  // Every line of the list, inside a repeat too, has its pace with « /km ».
+  // Every line of the list, inside a repeat too, has its pace with « /km »; a stride says how instead (C4).
   for (const line of await steps.locator("li:not(.step-repeat)").all())
-    await expect(line).toContainText(/\d'\d\d.*\/km/);
+    await expect(line).toContainText(/\d'\d\d.*\/km|^Accélération.*vite et relâché$/);
 
   await sheet
     .getByRole("region", { name: "Pourquoi cette séance" })

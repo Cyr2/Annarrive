@@ -111,6 +111,7 @@ export const passThroughCoach: CoachPort = {
   feelBetter: (st) => ({ state: { ...st, health: { kind: "ok" } }, changes: [], warnings: [] }),
   confirmDone: (st, id) => withStatus(st, id, "done"),
   skipSession: (st, id) => withStatus(st, id, "skipped"),
+  detectMissed: coachAdapter.detectMissed,
   decisionDue: () => true,
   estimateFitness: () => null,
   confirmLevel: () => null,

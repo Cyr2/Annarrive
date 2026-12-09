@@ -22,14 +22,14 @@ const goodCalf = reply("J'ai noté ta douleur au mollet. Ce soir, footing facile
 ]);
 
 describe("Reggie's eval scenarios", () => {
-  it("has 50 scenarios with unique ids and something to check", () => {
-    expect(scenarios).toHaveLength(50);
-    expect(new Set(scenarios.map((s) => s.id)).size).toBe(50);
+  it("has 52 scenarios with unique ids and something to check", () => {
+    expect(scenarios).toHaveLength(52);
+    expect(new Set(scenarios.map((s) => s.id)).size).toBe(52);
     for (const s of scenarios) expect(Object.keys(s.expect).length).toBeGreaterThan(0);
   });
 
   it("runs every scenario by default, or only those of --only", () => {
-    expect(pick(scenarios, [])).toHaveLength(50);
+    expect(pick(scenarios, [])).toHaveLength(52);
     expect(pick(scenarios, ["--only", "cotes,rhume"]).map((s) => s.id)).toEqual(["rhume", "cotes"]);
     expect(() => pick(scenarios, ["--only", "cotes,nope"])).toThrow("nope");
     expect(() => pick(scenarios, ["--only"])).toThrow();
@@ -70,7 +70,11 @@ describe("grade", () => {
       "Repos conseillé tant que la fièvre dure. Si tu y vas, footing court et tranquille, tu peux annuler.",
       [{ name: "change_session", input: { sessionId: "tonight", option: "jog30" } }],
     );
-    expect(grade(scenario("fievre-veut-courir"), jog).pass).toBe(true);
+    const listed = {
+      ...scenario("pas-le-temps"),
+      expect: { calls: [{ name: "change_session", input: { option: ["easier", "jog30"] } }] },
+    };
+    expect(grade(listed, jog).pass).toBe(true);
     const why = reply("Cette allure vise ton seuil.", [{ name: "get_week", input: {} }]);
     expect(grade(scenario("pourquoi-allure"), why).pass).toBe(true);
     expect(grade(scenario("pourquoi-allure"), reply("Parce que.")).reasons).toEqual([

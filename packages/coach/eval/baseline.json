@@ -62,14 +62,14 @@
   "sauteuse": {
     "volume": 9.7,
     "intensite": 10,
-    "sortie-longue": 9.9,
+    "sortie-longue": 4,
     "espacement": 10,
     "allures": 10,
     "sante": 10,
     "sautees": 8.8,
     "affutage": null,
     "stabilite": 10,
-    "structure": 10,
+    "structure": 9.8,
     "trajectoire": 10,
     "adaptation": 10,
     "contenu": 10

@@ -1,5 +1,5 @@
 import * as coach from "@annarrive/coach";
-import { workoutRequestSchema } from "@annarrive/protocol";
+import { type WorkoutRequest, type WorkoutStep, workoutRequestSchema } from "@annarrive/protocol";
 import { describe, expect, it } from "vitest";
 import {
   touchesWatch,
@@ -11,8 +11,15 @@ import {
 } from "../src/garmin/workout.ts";
 import { session } from "./helpers.ts";
 
+/** Each step with its group: a group holding a 10 or 20 s stride is free of pace, its jog included. */
+const leavesOf = (request: WorkoutRequest): { step: WorkoutStep; group: WorkoutStep[] }[] =>
+  request.steps.flatMap((b) =>
+    b.kind === "repeat" ? b.steps.map((step) => ({ step, group: b.steps })) : [{ step: b, group: [b] }],
+  );
+
 describe("toWorkoutRequest", () => {
-  it("sends a pace target on every step of every session the coach builds, except the 10 and 20 s strides (C4, C5)", () => {
+  // Audit m2 and M2: the jog right after a sprint beeped « trop rapide », and the TEST's narrow zone held her back.
+  it("sends a pace target on every step the coach builds, except strides, their recovery and the TEST effort (C4, C5)", () => {
     const paces = coach.paces(38.5);
     const ctx = { weeklyMin: 200, paces, phase: "dev" as const, progressionStep: 0, distM: 21097.5, strides: true };
     for (const type of ["E", "L", "T", "CRUISE", "I", "R", "SPE", "FARTLEK", "TEST", "RACE"] as const) {
@@ -20,10 +27,9 @@ describe("toWorkoutRequest", () => {
       const sprints = coach.buildSession("E", { ...ctx, strides: false, sprints: true });
       if (type === "E") built.steps.push(...sprints.steps);
       const request = toWorkoutRequest(session("x", "2026-11-18T18:00", { type, steps: built.steps }));
-      const leaves = request.steps.flatMap((s) => (s.kind === "repeat" ? s.steps : [s]));
-      for (const step of leaves) {
-        const isStride = (step.durationS ?? 99) <= 20;
-        expect("pace" in step, type).toBe(!isStride);
+      for (const { step, group } of leavesOf(request)) {
+        const strides = group.some((s) => (s.durationS ?? 99) <= 20);
+        expect("pace" in step, type).toBe(!strides && !(type === "TEST" && step.kind === "interval"));
       }
     }
   });

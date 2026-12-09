@@ -6,7 +6,7 @@ Un coach de course à pied qui organise la semaine d'Anna autour de ses cours, p
 
 ## Pour qui
 
-- **Anna**, seule utilisatrice au départ. Coureuse loisir (semi autour de 1 h 50), Garmin vivoactive 4, iPhone sous iOS 26.6, étudiante dont l'emploi du temps change chaque semaine, 3 à 4 séances de muscu qu'elle gère elle-même, des révisions qu'elle place elle-même.
+- **Anna**, seule utilisatrice au départ. Coureuse loisir (semi autour de 1 h 50), Garmin vivoactive 5, iPhone sous iOS 26.6, étudiante dont l'emploi du temps change chaque semaine, 3 à 4 séances de muscu qu'elle gère elle-même, des révisions qu'elle place elle-même.
 - L'app reste générique (aucune valeur d'Anna codée en dur) pour s'ouvrir à d'autres plus tard. Pas de multi-utilisateur pour l'instant.
 
 ## Principes

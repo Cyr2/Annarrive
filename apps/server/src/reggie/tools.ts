@@ -226,6 +226,18 @@ export function reggieTools(plan: PlanService, fitness: FitnessService, widgets:
       ({ runId, sessionId }) => run(() => changed(plan.linkRun(runId, sessionId))),
     ),
     tool(
+      "skip_session",
+      "« Passer cette séance » ou « Non, je l'ai sautée » : la séance passe sautée, jamais rattrapée, rien d'autre ne bouge. Seulement sur une demande claire d'Anna.",
+      { sessionId },
+      ({ sessionId }) => run(() => changed(plan.skipSession(sessionId))),
+    ),
+    tool(
+      "confirm_done",
+      "« Oui, je l'ai faite » : une séance commencée qu'aucune course de la montre ne compte passe faite.",
+      { sessionId },
+      ({ sessionId }) => run(() => changed(plan.confirmDone(sessionId))),
+    ),
+    tool(
       "ask_choice",
       "Affiche 2 à 5 boutons de réponse sous ton message, pour une question fermée.",
       { options: z.array(z.string().min(1).max(40)).min(2).max(5) },
