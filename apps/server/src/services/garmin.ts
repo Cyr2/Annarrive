@@ -7,7 +7,7 @@ import {
   GarminRateLimitError,
   GarminWriteOffError,
 } from "../garmin/bridge-client.ts";
-import { onWatch, toWorkoutRequest, WATCH_FAILING_SINCE, workoutHash } from "../garmin/workout.ts";
+import { onWatch, toWorkoutRequest, WATCH_DAYS, WATCH_FAILING_SINCE, workoutHash } from "../garmin/workout.ts";
 import type { Activity, Stores } from "../storage/stores.ts";
 import { addDays, type Clock, dateOf, toParisLocal } from "../time.ts";
 import type { FitnessService } from "./fitness.ts";
@@ -282,7 +282,7 @@ export class GarminService {
   }
 
   /**
-   * Deletes the workouts of sessions gone, cancelled, moved past the 7 days, or done on another day than the watch
+   * Deletes the workouts of sessions gone, cancelled, moved past the 14 days, or done on another day than the watch
    * shows (EV35: it would wait there as still to do). False when the bridge is down.
    */
   async #removeStale(today: string): Promise<boolean> {
@@ -293,7 +293,7 @@ export class GarminService {
         session.status !== "cancelled" &&
         session.status !== "skipped" &&
         !(session.status === "done" && sync.hash !== workoutHash(session)) &&
-        dateOf(session.start) < addDays(today, 7);
+        dateOf(session.start) < addDays(today, WATCH_DAYS);
       if (kept) continue;
       try {
         // Only the workouts the app created: their template goes, and its calendar entry with it.
@@ -332,7 +332,7 @@ export class GarminService {
   async #upload(today: string): Promise<boolean> {
     let ok = true;
     const sessions = this.#stores.plannedSession
-      .overlapping(`${today}T00:00`, `${addDays(today, 7)}T00:00`)
+      .overlapping(`${today}T00:00`, `${addDays(today, WATCH_DAYS)}T00:00`)
       .filter((s) => onWatch(s, today));
     for (const session of sessions) {
       const sync = this.#stores.watchSync.get(session.id);

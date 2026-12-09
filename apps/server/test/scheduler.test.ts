@@ -25,12 +25,13 @@ describe("Scheduler", () => {
     let now = new Date(start);
     const refreshTimetable = vi.fn();
     const buildNextWeek = vi.fn();
+    const buildWeekAfter = vi.fn();
     const garmin = { syncActivities: vi.fn(), syncRecovery: vi.fn(), morningDecision: vi.fn(), syncWatch: vi.fn() };
     const scheduler = new Scheduler(
-      createJobs({ refreshTimetable, buildNextWeek, backup: vi.fn(), ...garmin }),
+      createJobs({ refreshTimetable, buildNextWeek, buildWeekAfter, backup: vi.fn(), ...garmin }),
       () => now,
     );
-    return { scheduler, refreshTimetable, buildNextWeek, garmin, set: (iso: string) => (now = new Date(iso)) };
+    return { scheduler, refreshTimetable, buildNextWeek, buildWeekAfter, garmin, set: (iso: string) => (now = new Date(iso)) };
   }
 
   it("polls recovery from 5:00 to 9:45, checks the morning decision every 5 minutes, syncs runs and the watch on their beat", async () => {
@@ -53,6 +54,7 @@ describe("Scheduler", () => {
       "Garmin, récupération",
       "Décision du matin",
       "Semaine suivante",
+      "Semaine d'après",
       "Montre",
       "Sauvegarde",
     ]);
@@ -72,6 +74,13 @@ describe("Scheduler", () => {
     const s = scheduled("2026-11-22T17:00:00Z");
     await s.scheduler.tick();
     expect(s.buildNextWeek).toHaveBeenCalledTimes(1);
+  });
+
+  it("builds the week after on Monday at 00:05 Paris time (P27)", async () => {
+    const s = scheduled("2026-11-22T23:05:00Z");
+    await s.scheduler.tick();
+    expect(s.buildWeekAfter).toHaveBeenCalledTimes(1);
+    expect(s.buildNextWeek).not.toHaveBeenCalled();
   });
 
   it("logs a failing job by name and keeps the others running", async () => {

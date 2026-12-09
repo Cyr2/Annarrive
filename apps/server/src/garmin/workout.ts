@@ -62,10 +62,13 @@ export function workoutHash(session: PlannedSession): string {
   return JSON.stringify([session.type, dateOf(session.start), session.durMin, session.steps]);
 }
 
-/** Planned sessions from today to 6 days ahead live on the watch. */
+/** P27: the watch holds two weeks ahead, as Garmin Coach does. */
+export const WATCH_DAYS = 14;
+
+/** Planned sessions from today to 13 days ahead live on the watch. */
 export function onWatch(session: PlannedSession, today: string): boolean {
   const day = dateOf(session.start);
-  return session.status === "planned" && day >= today && day < addDays(today, 7);
+  return session.status === "planned" && day >= today && day < addDays(today, WATCH_DAYS);
 }
 
 /** True when a change adds, edits or removes a session the watch holds or should hold. */
@@ -75,7 +78,7 @@ export function touchesWatch(mutations: { table: string; before: unknown; after:
       m.table === "planned_session" &&
       [m.before, m.after].some((doc) => {
         const parsed = plannedSessionSchema.safeParse(doc);
-        return parsed.success && dateOf(parsed.data.start) >= today && dateOf(parsed.data.start) < addDays(today, 7);
+        return parsed.success && dateOf(parsed.data.start) >= today && dateOf(parsed.data.start) < addDays(today, WATCH_DAYS);
       }),
   );
 }

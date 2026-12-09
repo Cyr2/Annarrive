@@ -394,7 +394,7 @@ export class PlanService {
     }
     const result = this.#coach.moveSession(before, id, slotFor(session, start), now);
     const what = `${sessionNames[session.type]} ${movedWord(session.type)}`;
-    return this.#commit(`${what} à ${frenchMoment(start)}`, [], before, result, id);
+    return this.#commit(`${what} à ${frenchMoment(start)}`, [], before, result, id, "rebuild");
   }
 
   proposeMoveSlots(id: string): MoveSlots {
@@ -421,7 +421,7 @@ export class PlanService {
     const view = { accepted: true as const, session: r.session, notes: messages(r.notes) };
     if (!apply) return view;
     const summary = `${sessionNames[r.session.type]} ${agreeWith(r.session.type, "prévu")} ${frenchMoment(r.session.start)}`;
-    return { ...view, ...this.#commit(summary, [], before, r.result, r.session.id) };
+    return { ...view, ...this.#commit(summary, [], before, r.result, r.session.id, "rebuild") };
   }
 
   changeOptions(id: string): ChangeOptions {
@@ -434,18 +434,20 @@ export class PlanService {
     const before = this.coachState();
     this.#upcoming(before, id);
     const result = this.#coach.applyChange(before, id, option, this.#now());
-    return this.#commit(changeLabels[option], [], before, result);
+    return this.#commit(changeLabels[option], [], before, result, undefined, "rebuild");
   }
 
   reportUnavailable(report: Unavailable): ChangeResponse {
     const before = this.coachState();
-    const result = this.#coach.reportUnavailable(before, report, this.#now());
-    return this.#commit(unavailableLabels[report.reason], [], before, result);
+    // P27: the next week first, so the return after a break (EV8) and the cold (EV10) shape it as they say.
+    const result = this.#coach.reportUnavailable(this.#ahead(before), report, this.#now());
+    return this.#commit(unavailableLabels[report.reason], [], before, result, undefined, "built");
   }
 
   feelBetter(): ChangeResponse {
     const before = this.coachState();
-    const result = this.#coach.feelBetter(before, this.#now());
+    // P27: the next week first, so the return after a pain (EV13) shapes it.
+    const result = this.#coach.feelBetter(this.#ahead(before), this.#now());
     // EV13: the sessions shortened for the cold get their length back, without Q for 3 days.
     if (before.health.kind === "cold" && !result.refusal)
       return this.#rebuild(
@@ -459,7 +461,7 @@ export class PlanService {
       before.health.kind === "sick"
         ? "Ça va mieux : 3 jours de footing tranquille, puis tes séances reprennent"
         : "Ça va mieux : tes séances reprennent";
-    return this.#commit(summary, [], before, result);
+    return this.#commit(summary, [], before, result, undefined, "built");
   }
 
   health(): HealthStatus {
@@ -514,6 +516,8 @@ export class PlanService {
       [write],
       before,
       this.#coach.updateSettings(before, settings, this.#now()),
+      undefined,
+      "rebuild",
     );
   }
 
@@ -565,7 +569,8 @@ export class PlanService {
       const state = { ...before, program, fitness: declaredChanged ? null : before.fitness };
       const fitness = this.#estimate(state) ?? before.fitness;
       const summary = "Allures recalculées avec ton chrono";
-      return this.#commit(summary, [write], before, this.#coach.repace({ ...state, fitness }, this.#now()));
+      const result = this.#coach.repace({ ...state, fitness }, this.#now());
+      return this.#commit(summary, [write], before, result, undefined, "rebuild");
     }
     const fitness = declaredChanged ? null : this.#startLevel({ ...before, program }, !sameGoal);
     return this.#rebuild(
@@ -698,6 +703,18 @@ export class PlanService {
     return guess && { ...guess, id: dateOf(now), date: dateOf(now) };
   }
 
+  /** P27: the next week as the coach builds it from `st`, what Anna fixed kept; `st` itself before onboarding or a level. */
+  #ahead(st: CoachState): CoachState {
+    if (!st.fitness || !this.onboarding().done) return st;
+    return this.#coach.buildWeek(st, this.#nextMonday(), this.#now()).state;
+  }
+
+  /** P27, Monday 00:05: the week after the one starting is built, without a word to Anna. */
+  buildWeekAfter(): ChangeResponse {
+    const before = this.coachState();
+    return this.#commit("Semaine suivante préparée", [], before, { state: before, changes: [], warnings: [] }, null, "rebuild");
+  }
+
   /** Sunday 18:00 job (algo.md cycle 0.1); `notice` is the notification's text, the week in numbers (BR7). */
   async buildNextWeek(notice?: () => string): Promise<ChangeResponse> {
     // B2: before onboarding there is no plan to build.
@@ -775,25 +792,29 @@ export class PlanService {
   confirmDone(id: string): ChangeResponse {
     const before = this.coachState();
     this.#upcoming(before, id);
-    return this.#commit("Séance faite", [], before, this.#coach.confirmDone(before, id, this.#now()));
+    const result = this.#coach.confirmDone(before, id, this.#now());
+    return this.#commit("Séance faite", [], before, result, undefined, "rebuild");
   }
 
   /** EV21: « Passer cette séance » or « Non, je l'ai sautée »: skipped, never made up. */
   skipSession(id: string): ChangeResponse {
     const before = this.coachState();
     this.#upcoming(before, id);
-    return this.#commit("Séance sautée", [], before, this.#coach.skipSession(before, id, this.#now()));
+    const result = this.#coach.skipSession(before, id, this.#now());
+    return this.#commit("Séance sautée", [], before, result, undefined, "rebuild");
   }
 
   /**
    * M10 after a synced run: the weeks follow what she ran, as one undoable change whose summary is the line
-   * Aujourd'hui shows until the last session it changed.
+   * Aujourd'hui shows until the last session it changed. P27: the next week is read again with it.
    */
-  adaptToRun(run: Activity): ChangeResponse | null {
+  adaptToRun(run: Activity): ChangeResponse {
     const before = this.coachState();
     const result = this.#coach.adaptToRun(before, run, this.#now());
     // The note already says where the session went (AD3 moves one at most).
-    return this.#noted(result, [], before, result.changes.find((c) => c.ruleId === "AD3")?.sessionId);
+    const noted = this.#noted(result, [], before, result.changes.find((c) => c.ruleId === "AD3")?.sessionId);
+    // P27: even a run as planned is read for the next week, silently.
+    return noted ?? this.#commit("Semaine suivante lue avec ta course", [], before, result, null, "rebuild");
   }
 
   /** AD7: the open easy session of its week a run no session matched counts for, or null. */
@@ -829,7 +850,7 @@ export class PlanService {
   /** Records what a synced run changed and keeps its line for Aujourd'hui until the day it concerns. */
   #noted(result: RunAdaptation, writes: PlanWrite[], before: CoachState, movedId?: string): ChangeResponse | null {
     if (!result.note || !result.until) return null;
-    const response = this.#commit(result.note, writes, before, result, movedId);
+    const response = this.#commit(result.note, writes, before, result, movedId, "rebuild");
     if (response.change)
       this.#stores.meta.put({ id: ADAPT_NOTE, value: `${response.change.id}|${result.until}|${result.note}` });
     return response;
@@ -936,23 +957,33 @@ export class PlanService {
     result: CoachResult,
     /** The run Anna moved herself, left out of the count; null: a rebuild, whose runs change more than their time. */
     movedId?: string | null,
+    /** P27: "rebuild" builds the next week again from the result; "built": the result already did. */
+    next?: "rebuild" | "built",
   ): ChangeResponse {
     if (result.refusal) throw new InvalidInputError(result.refusal);
-    const stateWrites: PlanWrite[] =
-      JSON.stringify(result.state.health) === JSON.stringify(before.health)
+    // The next week's own runs are rebuilt, not moved: only the moves of the rest are said.
+    const nextMonday = this.#nextMonday();
+    const moved =
+      movedId === null
         ? []
-        : [{ table: "health", id: CURRENT, after: { id: CURRENT, value: result.state.health } }];
-    const fitness = result.state.fitness;
+        : movedSessions(before, result).filter(
+            ([old, s]) => s.id !== movedId && !(next && dateOf(old.start) >= nextMonday && dateOf(s.start) >= nextMonday),
+          );
+    const state = next === "rebuild" ? this.#ahead(result.state) : result.state;
+    const stateWrites: PlanWrite[] =
+      JSON.stringify(state.health) === JSON.stringify(before.health)
+        ? []
+        : [{ table: "health", id: CURRENT, after: { id: CURRENT, value: state.health } }];
+    const fitness = state.fitness;
     if (fitness && JSON.stringify(fitness) !== JSON.stringify(before.fitness))
       stateWrites.push({ table: "fitness_estimate", id: fitness.id, after: fitness });
-    const kept = new Set(result.state.sessions.map((s) => s.id));
+    const kept = new Set(state.sessions.map((s) => s.id));
     const sessionWrites: PlanWrite[] = [
       ...before.sessions
         .filter((s) => !kept.has(s.id))
         .map((s) => ({ table: "planned_session" as const, id: s.id, after: null })),
-      ...result.state.sessions.map((s) => ({ table: "planned_session" as const, id: s.id, after: s })),
+      ...state.sessions.map((s) => ({ table: "planned_session" as const, id: s.id, after: s })),
     ];
-    const moved = movedId === null ? [] : movedSessions(before, result).filter(([, s]) => s.id !== movedId);
     const fullSummary = moved.length > 0 ? `${summary} · ${movedText(moved, result)}` : summary;
     const entry = this.#changes.record(fullSummary, [...writes, ...stateWrites, ...sessionWrites]);
     return {

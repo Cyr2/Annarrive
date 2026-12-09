@@ -118,6 +118,10 @@ function usualRun(history: Activity[], now: string): number {
   return recent[Math.floor(recent.length / 4)] ?? 0;
 }
 
+/** W1: a week ahead reads her history on its eve, the Sunday the weekly build runs (same day, so same windows). */
+const readAt = (r: Omit<WeekRequest, "kept">): string =>
+  r.monday > dateOf(r.now) ? `${addDays(r.monday, -1)}T23:59` : r.now;
+
 /** The programme `planWeek` follows: generated as of its start day, from the runs before it. */
 export function programPlan(
   r: Pick<WeekRequest, "now" | "planStart" | "settings" | "history" | "fitness"> & { goal: NonNullable<Goal> },
@@ -207,7 +211,7 @@ export type WeekFrame =
  * The frame of the week of `r.monday`: post-race weeks (P23, MA6), before a new plan too (its base weeks absorb
  * them, research 06 §4.2), else the plan week (M2) or maintenance (M9).
  */
-export function weekFrame(r: Omit<WeekRequest, "kept">, p: Paces): WeekFrame {
+export function weekFrame(r: Omit<WeekRequest, "kept">, p: Paces, at = r.now): WeekFrame {
   const goal = r.goal;
   const race = lastRace(goal, r.history, r.monday);
   const afterRace = race && postRaceIndex(race, r.monday);
@@ -227,9 +231,9 @@ export function weekFrame(r: Omit<WeekRequest, "kept">, p: Paces): WeekFrame {
     const ctx: WeekCtx = {
       paces: p,
       distM: goal.distanceM,
-      longest30dMin: longest30d(r.history, r.now),
-      spikeRefMin: spikeRef(r.history, r.now),
-      usualRunMin: usualRun(r.history, r.now),
+      longest30dMin: longest30d(r.history, at),
+      spikeRefMin: spikeRef(r.history, at),
+      usualRunMin: usualRun(r.history, at),
       ...(goal.targetMin ? { racePaceSKm: targetPace(goal.targetMin, goal.distanceM, p) } : {}),
     };
     return { kind: "plan", phase: week.phase, week, ctx, warnings: plan.warnings };
@@ -240,7 +244,7 @@ export function weekFrame(r: Omit<WeekRequest, "kept">, p: Paces): WeekFrame {
 
 /** The unplaced sessions the week calls for. */
 function content(r: WeekRequest, p: Paces): Content {
-  const f = weekFrame(r, p);
+  const f = weekFrame(r, p, readAt(r));
   if (f.kind === "afterRace")
     return { sessions: postRaceWeek(f.usualMin, p, f.distM, f.index), warnings: [], phase: f.phase };
   if (f.kind === "plan") {
@@ -409,7 +413,7 @@ function restAfterRace(r: WeekRequest): CalEvent[] {
 
 /** G1 and G2 to G4 on the new sessions against the weeks actually run, then P16 on what is left. */
 function capped(sessions: Session[], r: WeekRequest, phase: Phase, keepLongMin = 0): Session[] {
-  const spiked = capWeekSpikes(sessions, spikeRef(r.history, r.now)).week;
+  const spiked = capWeekSpikes(sessions, spikeRef(r.history, readAt(r))).week;
   const prev = pastWeeks(r.history, r.monday, LOOKBACK_WEEKS);
   // Without any run in those weeks there is no reference: the plan's starting volume (P2) already applies.
   if (prev.every((m) => m === 0)) return spiked;
@@ -427,10 +431,30 @@ function capped(sessions: Session[], r: WeekRequest, phase: Phase, keepLongMin =
 }
 
 /**
+ * W1: a week built before its eve reads the week before as the Sunday build will once it is run: her runs plus the
+ * sessions still planned after `now` (G1, G2, P14, P15, P26). A session missed before `now` counts for nothing.
+ */
+function projected(r: WeekRequest): WeekRequest {
+  if (r.monday <= dateOf(r.now)) return r;
+  const ahead: Activity[] = (r.prev ?? [])
+    .filter((s) => s.status === "planned" && s.start >= r.now && s.start < `${r.monday}T00:00`)
+    .map((s) => ({
+      id: `planned:${s.id}`,
+      start: s.start,
+      durMin: s.durMin,
+      distM: 0,
+      plannedType: s.type,
+      ...(s.type === "RACE" ? { isRace: true } : {}),
+    }));
+  return ahead.length ? { ...r, history: [...r.history, ...ahead] } : r;
+}
+
+/**
  * Cycle 0.1 `buildWeek`: sizes the week (M2 or M9), caps it (G1 to G4), then places it (M4) around the kept
  * sessions, only after `now`. Unplaceable sessions are left out with the A4 warning.
  */
-export function planWeek(r: WeekRequest): WeekPlan {
+export function planWeek(req: WeekRequest): WeekPlan {
+  const r = projected(req);
   const p = paces(r.fitness.vdot);
   const { sessions, warnings, phase, keepLongMin } = content(r, p);
   const kept = r.kept.filter((k) => !staleRace(k, r));

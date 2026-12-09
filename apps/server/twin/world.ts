@@ -173,6 +173,7 @@ export async function createWorld() {
     syncRecovery: () => services.garmin?.syncRecovery(),
     morningDecision: () => services.plan.morningDecision(),
     buildNextWeek: () => services.plan.buildNextWeek(() => services.review.notice()),
+    buildWeekAfter: () => services.plan.buildWeekAfter(),
     syncWatch: () => services.garmin?.syncWatch(),
     backup: () => undefined,
   });
