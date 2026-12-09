@@ -83,6 +83,7 @@ describe("toWorkoutRequest", () => {
             { kind: "interval", durationS: 180, pace: { slowMps: 1000 / 285, fastMps: 1000 / 265 } },
             { kind: "recovery", durationS: 180 },
           ],
+          skipLastRest: true,
         },
         { kind: "cooldown", durationS: 600 },
       ],

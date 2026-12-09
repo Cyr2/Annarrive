@@ -56,7 +56,12 @@ export function toWorkoutRequest(session: PlannedSession): WorkoutRequest {
   const steps: RequestStep[] = stepBlocks(session.steps).map((b) =>
     b.kind === "step"
       ? toGarminStep(b.step, free(b.step, [b.step]))
-      : { kind: "repeat", iterations: b.times, steps: b.steps.map((s) => toGarminStep(s, free(s, b.steps))) },
+      : {
+          kind: "repeat",
+          iterations: b.times,
+          steps: b.steps.map((s) => toGarminStep(s, free(s, b.steps))),
+          ...(b.steps.some((s) => s.kind === "recover" && (s.reps ?? 1) < b.times) ? { skipLastRest: true } : {}),
+        },
   );
   if (steps.length === 0) steps.push({ kind: "interval", durationS: session.durMin * 60 });
   return { name: sessionTitle(session), date: dateOf(session.start), steps };

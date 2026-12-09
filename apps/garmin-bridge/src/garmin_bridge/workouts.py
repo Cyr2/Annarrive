@@ -50,6 +50,8 @@ class Repeat(CamelModel):
     kind: Literal["repeat"]
     iterations: int = Field(ge=1, le=99)
     steps: list[Step] = Field(min_length=1)
+    # n fractions, n - 1 recoveries in the plan: the watch skips the last recovery.
+    skip_last_rest: bool = False
 
 
 class WorkoutRequest(CamelModel):
@@ -129,6 +131,7 @@ def build_workout(request: WorkoutRequest) -> dict[str, Any]:
                     "displayable": False,
                 },
                 endConditionValue=float(item.iterations),
+                skipLastRestStep=item.skip_last_rest,
             )
         )
         seconds += item.iterations * sum(_estimated_seconds(child) for child in item.steps)

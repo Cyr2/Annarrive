@@ -27,6 +27,7 @@ INTERVALS = WorkoutRequest.model_validate(
                     {"kind": "interval", "distanceM": 800, "pace": band(4, 55)},
                     {"kind": "recovery", "durationS": 120},
                 ],
+                "skipLastRest": True,
             },
             {"kind": "cooldown", "durationS": 600, "pace": band(6, 30)},
         ],
@@ -49,6 +50,7 @@ def test_intervals_session_matches_garmin_format():
 
     assert repeat["type"] == "RepeatGroupDTO"
     assert repeat["numberOfIterations"] == 6
+    assert repeat["skipLastRestStep"] is True
     assert repeat["endCondition"]["conditionTypeKey"] == "iterations"
     interval, recovery = repeat["workoutSteps"]
     assert interval["endCondition"] == {
