@@ -92,6 +92,8 @@ class Activity(CamelModel):
     rpe: float | None
     # "race" when she tagged the activity as one in Garmin Connect.
     event_type: str | None
+    # The workout she started on the watch; None for a run started without one.
+    workout_id: int | None = None
 
 
 class Lap(CamelModel):
@@ -134,6 +136,7 @@ def _to_activity(raw: dict[str, Any]) -> Activity:
         feel=raw.get("directWorkoutFeel"),
         rpe=raw.get("directWorkoutRpe"),
         event_type=(raw.get("eventType") or {}).get("typeKey"),
+        workout_id=raw.get("workoutId"),
     )
 
 
@@ -147,11 +150,16 @@ def whoami() -> dict[str, bool]:
     return {"authorized": True}
 
 
+# A run started without a workout has none: the same endpoint on the unofficial login would not have one either.
+_NONE_IS_AN_ANSWER = {"workout_id"}
+
+
 def _with_fallback(
     primary: list[dict[str, Any]] | None, fallback: Callable[[], list[dict[str, Any]]], key: str
 ) -> list[dict[str, Any]]:
     """Official rows first; each missing value is taken from the unofficial rows with the same key."""
-    if primary is not None and all(None not in row.values() for row in primary):
+    complete = all(v is not None for row in primary or [] for k, v in row.items() if k not in _NONE_IS_AN_ANSWER)
+    if primary is not None and complete:
         return primary
     try:
         backup = fallback()

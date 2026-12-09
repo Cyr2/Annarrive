@@ -47,6 +47,7 @@ describe("Reggie's tools", () => {
       "cancel_class",
       "change_goal",
       "explain_session",
+      "link_run",
       "ask_choice",
       "ask_level",
     ]);
@@ -355,5 +356,25 @@ describe("Reggie's tools", () => {
     expect(t.services.fitness.exception("p1").change?.summary).toBe("Course mise de côté : Exception signalée");
     expect(t.stores.activity.get("r1")?.setAside?.summary).toBe("Exception signalée");
     expect(t.stores.proposal.get("p1")).toBeUndefined();
+  });
+
+  it("« Mets-la en faite » counts her run for the session she names, and refuses what EV35 refuses", async () => {
+    const t = prepare();
+    t.stores.plannedSession.put(session("next", "2026-11-23T18:00"));
+    t.stores.activity.put({ id: "r1", start: "2026-11-16T07:00", durMin: 45, distM: 7500 });
+
+    const done = await t.call("link_run", { runId: "r1", sessionId: "tonight" });
+    expect(done.json.change.summary).toBe("Ta course de lundi compte pour ton fractionné de lundi.");
+    expect(t.stores.plannedSession.get("tonight")?.status).toBe("done");
+    expect(t.stores.activity.get("r1")?.sessionId).toBe("tonight");
+    expect(t.widgets).toEqual([expect.objectContaining({ type: "change" })]);
+
+    t.stores.activity.put({ id: "r2", start: "2026-11-16T07:00", durMin: 45, distM: 7500 });
+    const refused = async (runId: string, sessionId: string) =>
+      (await t.call("link_run", { runId, sessionId })).json.refused;
+    expect(await refused("r1", "next")).toBe("Cette course compte déjà pour une séance.");
+    expect(await refused("r2", "tonight")).toBe("Une autre course compte déjà pour cette séance.");
+    expect(await refused("r2", "next")).toBe("Cette course n'est pas de la même semaine que la séance");
+    expect(await refused("missing", "next")).toBe("Cette course est introuvable.");
   });
 });

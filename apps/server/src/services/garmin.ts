@@ -1,4 +1,5 @@
 import type { GarminActivity, GarminDailySignals, GarminLap, PlannedSession } from "@annarrive/protocol";
+import { InvalidInputError } from "../errors.ts";
 import {
   type BridgeClient,
   BridgeUnreachableError,
@@ -40,6 +41,7 @@ export function toActivity(a: GarminActivity): Activity | null {
     // Garmin stores RPE × 10.
     rpe: a.rpe === null ? undefined : a.rpe / 10,
     isRace: a.eventType === "race" || undefined,
+    workoutId: a.workoutId ?? undefined,
   };
 }
 
@@ -137,22 +139,42 @@ export class GarminService {
     const fresh: Activity[] = [];
     for (const run of runs) {
       const stored = this.#stores.activity.get(run.id);
-      const sessionId = stored?.sessionId ?? (current(run) ? this.#matchingSession(run)?.id : undefined);
-      const laps = stored?.laps ?? (await this.#laps(run.id));
-      // RR1: the goal race, marked once, so the easy weeks after it outlive the goal (MA6).
-      const isRace = stored?.isRace ?? (run.isRace || this.#review?.isGoalRace(run) || undefined);
-      this.#stores.activity.put({
-        ...run,
-        answeredFeel: stored?.answeredFeel,
-        setAside: stored?.setAside,
-        sessionId,
-        laps,
-        isRace,
-      });
-      if (sessionId && !stored?.sessionId) this.#plan.markDone(sessionId);
-      if (!stored) fresh.push({ ...run, sessionId, laps, isRace });
+      if (stored) {
+        await this.#store(run, stored, stored.sessionId);
+        continue;
+      }
+      const match = current(run) ? this.#matchingSession(run) : undefined;
+      const sameDay = match && dateOf(match.start) === dateOf(run.start) ? match.id : undefined;
+      const doc = await this.#store(run, undefined, sameDay);
+      if (sameDay) this.#plan.markDone(sameDay);
+      const linked = sameDay ?? (current(run) ? this.#linkElsewhere(doc, match) : undefined);
+      fresh.push({ ...doc, sessionId: linked });
     }
     return fresh;
+  }
+
+  /** Garmin's run with what the app keeps of it: her answers, its laps (read once), the goal race mark. */
+  async #store(run: Activity, stored: Activity | undefined, sessionId: string | undefined): Promise<Activity> {
+    const laps = stored?.laps ?? (await this.#laps(run.id));
+    // RR1: the goal race, marked once, so the easy weeks after it outlive the goal (MA6).
+    const isRace = stored?.isRace ?? (run.isRace || this.#review?.isGoalRace(run) || undefined);
+    const doc = { ...run, answeredFeel: stored?.answeredFeel, setAside: stored?.setAside, sessionId, laps, isRace };
+    this.#stores.activity.put(doc);
+    return doc;
+  }
+
+  /** EV35 (a) on another day, else AD7: the session the run counts for, linked; undefined for a run in more. */
+  #linkElsewhere(run: Activity, byWorkout: PlannedSession | undefined): string | undefined {
+    const id = byWorkout?.id ?? this.#plan.standsFor(run);
+    if (!id) return undefined;
+    try {
+      this.#plan.linkRun(run.id, id, byWorkout !== undefined);
+      return id;
+    } catch (error) {
+      // A session the coach window no longer holds: the run stays one in more.
+      if (error instanceof InvalidInputError) return undefined;
+      throw error;
+    }
   }
 
   /**
@@ -259,7 +281,10 @@ export class GarminService {
     }
   }
 
-  /** Deletes the workouts of sessions gone, cancelled or moved past the 7 days. False when the bridge is down. */
+  /**
+   * Deletes the workouts of sessions gone, cancelled, moved past the 7 days, or done on another day than the watch
+   * shows (EV35: it would wait there as still to do). False when the bridge is down.
+   */
   async #removeStale(today: string): Promise<boolean> {
     for (const sync of this.#stores.watchSync.list()) {
       const session = this.#stores.plannedSession.get(sync.id);
@@ -267,6 +292,7 @@ export class GarminService {
         session &&
         session.status !== "cancelled" &&
         session.status !== "skipped" &&
+        !(session.status === "done" && sync.hash !== workoutHash(session)) &&
         dateOf(session.start) < addDays(today, 7);
       if (kept) continue;
       try {
@@ -333,15 +359,21 @@ export class GarminService {
     return ok;
   }
 
-  /** The planned session of the same day that starts closest to the run. */
+  /**
+   * EV35: the session whose workout the watch ran, whatever its day, else the open session of the same day that
+   * starts closest to the run. A session she confirmed with « Oui, je l'ai faite » before her run synced is still
+   * that run's (audit 26/11).
+   */
   #matchingSession(run: Activity): PlannedSession | undefined {
+    const open = (s: PlannedSession | undefined) => (s && this.#plan.openForRun(s) ? s : undefined);
+    const sync = this.#stores.watchSync
+      .list()
+      .find((w) => run.workoutId !== undefined && w.workoutId === run.workoutId);
+    const byWorkout = open(sync && this.#stores.plannedSession.get(sync.id));
+    if (byWorkout) return byWorkout;
     const day = dateOf(run.start);
-    const next = `${addDays(day, 1)}T00:00`;
-    const matched = new Set(this.#stores.activity.overlapping(`${day}T00:00`, next).map((a) => a.sessionId));
-    // A session she confirmed with « Oui, je l'ai faite » before her run synced is still that run's (audit 26/11).
-    const open = (s: PlannedSession) => s.status === "planned" || (s.status === "done" && !matched.has(s.id));
     return this.#stores.plannedSession
-      .overlapping(`${day}T00:00`, next)
+      .overlapping(`${day}T00:00`, `${addDays(day, 1)}T00:00`)
       .filter((s) => dateOf(s.start) === day && open(s))
       .sort((a, b) => minutesApart(a.start, run.start) - minutesApart(b.start, run.start))[0];
   }

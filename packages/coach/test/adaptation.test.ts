@@ -10,6 +10,7 @@ import {
   feelLog,
   logFeel,
   readRun,
+  standsFor,
 } from "../src/index.ts";
 import { blockDays, easy, hard, long, MONDAY, P40, SETTINGS, sixBy800, state } from "./fixtures.ts";
 
@@ -130,6 +131,34 @@ describe("adaptToRun (M10)", () => {
     expect(r.changes).toEqual([expect.objectContaining({ ruleId: "AD4", sessionId: "fri" })]);
     // A new runner has no chronic load: nothing to compare with.
     expect(adaptToRun(state([done, fri, sun], []), extra, `${WED}T13:00`, { history: [] }).changes).toEqual([]);
+  });
+});
+
+describe("standsFor (AD7)", () => {
+  const SUN = addDays(MONDAY, 6);
+  const at = (a: Activity, sessions: Session[]) => standsFor(state(sessions, []), a, HR_MAX)?.id ?? null;
+
+  it("counts 60 min easy on Tuesday for Sunday's 40 min long run, the longest it covers (AD-10, 01/12)", () => {
+    const sessions = [easy("thu", `${addDays(MONDAY, 3)}T18:00`, 30), long("sun", `${SUN}T10:00`, 40)];
+    expect(at(footing(`${TUE}T18:00`, 60), sessions)).toBe("sun");
+  });
+
+  it("counts a run for a session it covers to 90 %, the nearest at equal length (AD-11)", () => {
+    const sessions = [
+      easy("wed", `${WED}T18:00`, 45),
+      easy("recup", `${addDays(MONDAY, 4)}T18:00`, 30, { type: "RECUP" }),
+      easy("sun", `${SUN}T10:00`, 30),
+    ];
+    expect(at(footing(`${TUE}T11:06`, 40), sessions)).toBe("recup");
+    expect(at(footing(`${TUE}T11:06`, 41), sessions)).toBe("wed");
+  });
+
+  it("leaves a hard run, a too short one, another week and quality sessions to AD3 and AD4 (AD-12)", () => {
+    const wed = easy("wed", `${WED}T18:00`, 45);
+    expect(at(tempo(`${TUE}T18:00`), [wed])).toBeNull();
+    expect(at(footing(`${TUE}T18:00`, 30), [wed])).toBeNull();
+    expect(at(footing(`${addDays(MONDAY, -1)}T18:00`), [wed])).toBeNull();
+    expect(at(footing(`${TUE}T18:00`), [hard("t", `${WED}T18:00`, 45), { ...wed, status: "skipped" }])).toBeNull();
   });
 });
 

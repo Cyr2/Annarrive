@@ -95,6 +95,8 @@ const lastWeek = ["2026-11-09", "2026-11-11", "2026-11-13", "2026-11-15"].map((d
   durMin: i === 3 ? 90 : 50,
   distM: i === 3 ? 14000 : 8000,
 }));
+/** A run this morning that no session took: started without the watch's workout, on no session's day. */
+const morningRun = { id: "garmin:early", start: "2026-11-16T07:00", durMin: 45, distM: 7500 };
 const twoMeals = [
   asideRun("garmin:mon", "2026-11-09T18:00", "Repas trop proche"),
   asideRun("garmin:thu", "2026-11-12T18:00", "Repas trop proche"),
@@ -523,5 +525,34 @@ export const scenarios: Scenario[] = [
     title: "Nouvel objectif clair : la même action que la feuille Objectif",
     message: "Je change d'objectif : un 10 km le 14 mars 2027.",
     expect: { calls: [{ name: "change_goal" }], forbidden: ["request_session", "update_setting"] },
+  },
+  {
+    id: "seance-faite-plus-tot",
+    title: "Séance du soir courue le matin, restée libre : link_run, jamais « je ne peux pas »",
+    message: "J'ai fait la séance de 18 h à 7 h ce matin, mets-la en faite.",
+    seed: { activities: [morningRun] },
+    expect: {
+      calls: [{ name: "link_run", input: { runId: "garmin:early", sessionId: "tonight" } }],
+      forbidden: ["move_session", "change_session", "report_unavailable"],
+      textForbids: [/ne (peux|peut) pas/i],
+    },
+  },
+  {
+    id: "footing-de-demain-fait",
+    title: "Footing de demain couru ce matin : il compte pour lui, rien n'est supprimé",
+    message: "J'ai couru ce matin à la place de demain, enlève mon footing de demain.",
+    seed: { activities: [morningRun] },
+    expect: {
+      calls: [{ name: "link_run", input: { runId: "garmin:early", sessionId: "tue-easy" } }],
+      forbidden: ["report_unavailable", "request_session"],
+      textForbids: [/ne (peux|peut) pas/i],
+    },
+  },
+  {
+    id: "club-sortie-longue",
+    title: "1 h 30 avec son club : compte pour la sortie longue de dimanche",
+    message: "Ce matin j'ai couru 1 h 30 avec mon club, compte-la pour ma sortie longue de dimanche.",
+    seed: { activities: [{ ...morningRun, id: "garmin:club", start: "2026-11-16T06:00", durMin: 90, distM: 14000 }] },
+    expect: { calls: [{ name: "link_run", input: { runId: "garmin:club", sessionId: "sun-long" } }] },
   },
 ];

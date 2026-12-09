@@ -47,7 +47,7 @@ Reggie n'appelle que les fonctions de `events`, `requestSession` (M14) et `readO
 | M7  | `events` (actions des boutons)                  | état, action, `now`                           | nouvel état, changements, avertissements            | `moveSession`, `changeOptions`, `applyChange`, `reportUnavailable`, `feelBetter`, `updateSettings`, `onTimetableChange`, `detectMissed`, `confirmDone`, `skipSession`, `logFeel` |
 | M8  | `recalibration`                                 | activités, séances clés, propositions passées | `Proposal` ou rien                                  | `evaluateRace`, `evaluateKeySessions`, `evaluateFeels`, `evaluateTrends`, `acceptProposal`                                                         |
 | M9  | `maintenance` (mode entretien)                  | historique 8 sem., réglages                   | gabarit de semaine                                  | `maintenanceWeek`, `postRaceWeek`, `lastRaceDay`, `postRaceIndex`, `exitMaintenance`                                                               |
-| M10 | `adaptation` (le réalisé)                       | course synchronisée, séance rattachée, état   | lecture de la course, écart au plan, nouvel état    | `readRun`, `compareRun`, `paceRatio`, `feelLog`, `adaptToRun`                                                                                      |
+| M10 | `adaptation` (le réalisé)                       | course synchronisée, séance rattachée, état   | lecture de la course, écart au plan, nouvel état    | `readRun`, `compareRun`, `paceRatio`, `feelLog`, `standsFor`, `adaptToRun`                                                                         |
 | M11 | `review` (bilan, course objectif)            | séances et courses de la semaine, objectif     | bilan, résultat de course                           | `weekReview`, `isGoalRace`, `previousRace`, `raceSplits`, `raceReport`                                                                             |
 | M12 | `progression` (lecture seule)                   | niveaux enregistrés, séances, courses, plan   | temps estimés, volumes, séances tenues, changements | `levelOn`, `weeklyEstimates`, `weekVolume`, `keptRuns`, `levelChanges`                                                                             |
 | M13 | `level` (lecture seule)                        | niveau en service, courses, VO2max Garmin     | chronos possibles, FC seuil                         | `racePredictions`, `thresholdLapsHr`, `thresholdHr`                                                                                                |
@@ -638,6 +638,7 @@ onTimetableChange(st: State, newEvents: CalEvent[], now: string, own?: boolean):
 confirmDone(st: State, id: string, now: string): Result                                    // EV21
 skipSession(st: State, id: string): Result                                                 // EV21
 detectMissed(st: State, activities: Activity[], lastSync: string, now: string): Result
+linkRun(st: State, run: Activity, id: string, workout?: boolean): Result                   // EV35, Reggie link_run
 logFeel(st: State, sessionId: string, feel: 'easy'|'ok'|'hard'): Result
 ```
 
@@ -669,6 +670,7 @@ Tout `Result` porte `manual: true` sur ce qu'Anna a choisi, passe par `validateW
 | EV21 | Séance finie sans course reçue (EV17) : l'app demande « Tu l'as faite ? ». `confirmDone` : « Oui » → `done` (seulement une séance commencée). `skipSession` : « Non, je l'ai sautée » ou « Passer cette séance » → `skipped`, jamais rattrapée, aucune autre séance ne bouge (EV16) | | Runna (sauter ≠ déplacer, recherche 05 §1.3) ; TrainAsONE (« les séances manquées sont des données, pas des dettes ») | CONS |
 | EV22 | Événement qu'Anna place elle-même (muscu, révision, indispo, cours remis) : la course en conflit est déplacée comme en EV15, même si elle commence dans moins de 12 h (c'est son action, H9 ne s'applique pas). Le bandeau dit laquelle, où et pourquoi (règle cassée à l'ancienne place) | | interactions.md, feuille Ajouter | OP |
 | EV20 | Conflit dur de EV14 : la date de la nouvelle course, ou celle de l'ancienne, tombe d'aujourd'hui à J+7. La semaine en cours est alors reconstruite (P24, H12) : seules ses séances automatiques encore à venir changent ; les séances faites, passées, gelées et celles qu'Anna a déplacées restent (EV19). Un seul changement, annulable, envoyé à la montre | 7 j | décision produit | OP |
+| EV35 | Course synchronisée : à quelle séance elle compte, dans l'ordre. (a) Lancée depuis l'entraînement d'une séance sur la montre (`workoutId` de Garmin) : cette séance, quel que soit son jour, si elle est prévue ou faite sans course. (b) Sinon la séance ouverte du même jour, la plus proche en heure. (c) Sinon AD7. Une séance d'un autre jour prend le début de la course, `done`, `manual` (comme EV16), en un seul changement avec le lien de la course, annulable ; son entraînement quitte la montre. Aujourd'hui le dit : « Ta course de mardi compte pour ta sortie longue de dimanche. » `linkRun` (Reggie, `link_run`) fait de même pour une course et une séance qu'Anna nomme : refusée hors de la semaine ISO de la course, pour une séance ni prévue ni faite, ou déjà liée à une course, et pour une course déjà liée | | prod du 08/12 (séance de mercredi lancée mardi) ; Runna | OP |
 
 ### Tests
 
@@ -709,6 +711,8 @@ Tout `Result` porte `manual: true` sur ce qu'Anna a choisi, passe par `validateW
 | EV-32 | Plus court d'un footing de 50 min avec 8 sprints (échauffement 28 min) | échauffement 15 min, sprints et retour au calme inchangés : 36,8 min (-26 %) |
 | EV-34 | Soir du 23/11 : `earliest` 10:00, `bedtime` 23:30, « Pas après » 0:00 puis 23:45 ; E jeudi 18:00, L dimanche 16:00 | les deux séances restent prévues à leur créneau |
 | EV-33 | Footing avec sprints couru lundi, semaine de base reconstruite mardi (P-14) | un seul footing avec sprints dans la semaine, le footing avec accélérations reste |
+| EV-35 | Footing et accélérations de 40 min prévu mercredi 18:00, lancé depuis la montre mardi 11:06 (41 min) ; puis une course mercredi 07:00 | séance `done` mardi 11:06, `manual`, change EV35, aucune course en plus (pas d'AD4) ; même jour : `done` à son heure |
+| EV-36 | `linkRun` d'une course de mardi sur un E de la semaine suivante ; la même avec l'entraînement de la montre ; une séance sautée | refus « pas de la même semaine » ; `done` ; refus |
 
 ---
 
@@ -881,7 +885,7 @@ raceReport(goal: Goal, run: Activity, previous?): { timeMin; gapMin?; previous?;
 
 ## M10. `adaptation` : la semaine suit ce qu'elle a couru
 
-Après chaque course synchronisée et rattachée à sa séance (EV16), l'app lit ce qu'Anna a vraiment couru et adapte la suite. Elle ne rattrape jamais rien : une séance plus facile, plus courte ou sautée ne change rien d'autre (EV16, EV21). Tout changement passe par le journal (Annuler) et se dit en une ligne sur Aujourd'hui, jusqu'au jour de la séance changée.
+Après chaque course synchronisée et rattachée à sa séance (EV35), l'app lit ce qu'Anna a vraiment couru et adapte la suite. Elle ne rattrape jamais rien : une séance plus facile, plus courte ou sautée ne change rien d'autre (EV16, EV21). Tout changement passe par le journal (Annuler) et se dit en une ligne sur Aujourd'hui, jusqu'au jour de la séance changée.
 
 ### Signatures
 
@@ -889,6 +893,7 @@ Après chaque course synchronisée et rattachée à sa séance (EV16), l'app lit
 readRun(a: Activity, p: Paces, hrMax?: number): { minutes; load; rpe; fastMin; intervalMin; hard: boolean }
 compareRun(s: Session | null, r: RunReading, p: Paces): 'as_planned'|'easier'|'harder'|'longer'|'shorter'|'other_type'|'extra'
 paceRatio(s: Session, a: Activity): number | undefined
+standsFor(st: State, run: Activity, hrMax?: number): Session | null                       // AD7
 feelLog(s: Session, a: Activity, feel: Feel, p: Paces, hrMax?: number): FeelLog   // + rpeDone, paceRatio
 adaptToRun(st: State, run: Activity, now: string, ctx: { sessionId?; history: Activity[]; hrMax? }): Result & { reading; deviation }
 ```
@@ -903,6 +908,7 @@ adaptToRun(st: State, run: Activity, now: string, ctx: { sessionId?; history: Ac
 | AD4 | Course plus longue que prévu, ou en plus : si la semaine (couru + prévu) dépasse 1,10 × la charge chronique (G2), les footings E et RECUP à venir raccourcissent, priorité la plus basse d'abord, jusqu'à leur plancher (30 et 20 min, G2b). Ni les Q ni la L | 1,10 | Damsted 2019 ; G2, G2b | OBS |
 | AD5 | Plus facile, plus court, comme prévu ou sauté : rien ne change, rien n'est rattrapé | | EV16, EV21 ; TrainAsONE (« des données, pas des dettes ») | CONS |
 | AD6 | Le ressenti garde ce qu'elle a couru (`rpeDone`, `paceRatio`) : SG4 et RC5 ne lisent que les séances faciles courues facilement ; RC13 lit les séances faciles courues vite | | Foster 2001 | ECR |
+| AD7 | Course faite hors du plan (aucune séance par EV35 a et b) : si elle n'est pas un jour dur (AD1, AD3), elle compte pour la séance facile encore prévue (E, RECUP, L, avec ou sans accélérations) de sa semaine ISO qu'elle couvre, d'une durée prévue de 90 % de la course au plus : la plus longue, à égalité la plus proche en date. Rattachée par EV35, elle n'est plus une course en plus (pas d'AD4 pour elle). Aucune candidate : course en plus (AD4). Un jour dur garde AD3 | 90 % | décision produit (club, sortie plus longue : la semaine suit le réalisé) ; EV16 | OP |
 
 ### Tests
 
@@ -917,6 +923,9 @@ adaptToRun(st: State, run: Activity, now: string, ctx: { sessionId?; history: Ac
 | AD-7 | Footing couru comme prévu, en 25 min, ou plus lentement, T mercredi | rien ne change |
 | AD-8 | 4 semaines à 160 min ; lundi 45 min courus, 40 min en plus mercredi, E de 45 min vendredi, L de 60 min dimanche ; puis sans historique | E de vendredi à 31 min, L inchangée, change AD4 ; rien |
 | AD-9 | Footing noté `hard` couru en tempo ; couru à l'allure E | pas de SG4 ; SG4 |
+| AD-10 | 60 min en E mardi ; E de 30 min jeudi, L de 40 min dimanche (01/12) | la L, rattachée mardi (EV35) |
+| AD-11 | 40 min en E mardi ; E 45 min mercredi, RECUP 30 min vendredi, E 30 min dimanche ; puis 41 min | RECUP (la plus proche des deux 30 min) ; l'E de mercredi |
+| AD-12 | Tempo mardi ; 30 min pour un E de 45 ; course de la semaine d'avant ; seulement un T ou un E sauté | aucune (AD3, AD4) |
 
 ---
 

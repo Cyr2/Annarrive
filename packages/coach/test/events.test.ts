@@ -7,6 +7,7 @@ import {
   confirmDone,
   detectMissed,
   feelBetter,
+  linkRun,
   logFeel,
   makeSession,
   moveSession,
@@ -360,6 +361,32 @@ describe("detectMissed (EV16, EV17)", () => {
     expect(
       detectMissed(state([tuesdayQ]), [run], "2026-11-25T07:00", "2026-11-25T07:00").state.sessions[0]?.status,
     ).toBe("missed");
+  });
+});
+
+describe("linkRun (EV35)", () => {
+  // 08/12: Wednesday's « Footing et accélérations » started from the watch on Tuesday at 11:06.
+  const wed = easy("wed", "2026-11-25T18:00", 40);
+  const run = { id: "a", start: "2026-11-24T11:06", durMin: 41, distM: 7000 };
+
+  it("gives the session the run's start, done and hers, as one change (EV-35)", () => {
+    const r = linkRun(state([wed]), run, "wed");
+    expect(r.state.sessions[0]).toMatchObject({ status: "done", start: "2026-11-24T11:06", manual: true });
+    expect(r.changes).toEqual([expect.objectContaining({ ruleId: "EV35", sessionId: "wed" })]);
+    expect(r.previous.sessions[0]).toEqual(wed);
+    const same = linkRun(state([wed]), { ...run, start: "2026-11-25T07:00" }, "wed");
+    expect(same.state.sessions[0]).toMatchObject({ status: "done", start: wed.start, manual: false });
+  });
+
+  it("refuses another week unless the watch ran its workout, and a session no longer open (EV-36)", () => {
+    const next = easy("next", "2026-12-01T18:00");
+    expect(linkRun(state([next]), run, "next").warnings[0]?.message).toBe(
+      "Cette course n'est pas de la même semaine que la séance",
+    );
+    expect(linkRun(state([next]), run, "next", true).state.sessions[0]?.status).toBe("done");
+    const skipped = linkRun(state([{ ...wed, status: "skipped" }]), run, "wed");
+    expect(skipped).toMatchObject({ ok: false, changes: [] });
+    expect(linkRun(state([wed]), run, "nope").warnings[0]?.ruleId).toBe("EV35");
   });
 });
 

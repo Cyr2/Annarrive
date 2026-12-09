@@ -1,9 +1,9 @@
 import { isHard, MAX_E, RPE, toEasy } from "./catalog.ts";
-import { addDays, addMin, dateOf, mondayOf } from "./dates.ts";
+import { addDays, addMin, dateOf, daysBetween, mondayOf } from "./dates.ts";
 import { paces } from "./fitness.ts";
 import { trimEasy, validateWeek } from "./guards.ts";
 import { bestSlotFrom, isFrozen } from "./placement.ts";
-import type { Activity, Change, Feel, FeelLog, Lap, Paces, Result, Session, State } from "./types.ts";
+import type { Activity, Change, Feel, FeelLog, Lap, Paces, Result, RunType, Session, State } from "./types.ts";
 
 /** AD1: a run read lap by lap in Daniels' zones, with the catalogue's RPE (E 3, M 6, T 7, I 8). */
 export type RunReading = {
@@ -38,6 +38,9 @@ const LONGER = 1.2;
 const SHORTER = 0.8;
 /** AD3: a hard day keeps the next hard session 48 h away (research 03 §8.2; S12). */
 const SPACING_H = 48;
+/** AD7: a run covers a session when it lasts 90 % of it or more. */
+const COVERS = 0.9;
+const EASY_TYPES: RunType[] = ["E", "RECUP", "L"];
 /** RC13: easy runs 3 % faster than their target (the RC4 band, mirrored). */
 export const FAST_RATIO = 1.03;
 
@@ -121,6 +124,24 @@ export function feelLog(s: Session, a: Activity, feel: Feel, p: Paces, hrMax?: n
     rpeDone: readRun(a, p, hrMax).rpe,
     ...(ratio === undefined ? {} : { paceRatio: ratio }),
   };
+}
+
+/**
+ * AD7: a run no session matched, read as easy (not an AD3 hard day), counts for the open easy session of its ISO week
+ * that it covers: the longest, then the nearest in date. Null: a run in more (AD4).
+ */
+export function standsFor(st: State, run: Activity, hrMax?: number): Session | null {
+  if (readRun(run, paces(st.vdot), hrMax).hard) return null;
+  const gap = (s: Session): number => Math.abs(daysBetween(s.start, run.start));
+  const covered = st.sessions.filter(
+    (s) =>
+      s.status === "planned" &&
+      s.start !== "" &&
+      EASY_TYPES.includes(s.type) &&
+      mondayOf(s.start) === mondayOf(run.start) &&
+      run.durMin >= COVERS * s.durMin,
+  );
+  return covered.sort((a, b) => b.durMin - a.durMin || gap(a) - gap(b))[0] ?? null;
 }
 
 type Step = { state: State; changes: Change[] };

@@ -19,6 +19,8 @@ export const garminActivitySchema = z.object({
   rpe: optionalNumber,
   /** "race" when she tagged it as one in Garmin Connect. Optional: a bridge older than the server leaves it out. */
   eventType: z.string().nullish(),
+  /** The workout she started on the watch (EV35); null for a run started without one, absent from an older bridge. */
+  workoutId: z.number().int().nullish(),
 });
 export type GarminActivity = z.infer<typeof garminActivitySchema>;
 

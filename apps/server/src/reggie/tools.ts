@@ -217,6 +217,15 @@ export function reggieTools(plan: PlanService, fitness: FitnessService, widgets:
         run(() => (decision === "keep" ? { ok: true, kept: true } : changed(fitness.setAside(runId, summary)))),
     ),
     tool(
+      "link_run",
+      "Compte une course pour une séance de la même semaine : la séance passe faite, au moment de la course. Refusé pour une course déjà liée ou une séance qui n'est plus ouverte.",
+      {
+        runId: z.string().min(1).describe("Identifiant de la course, lu avec get_recent"),
+        sessionId,
+      },
+      ({ runId, sessionId }) => run(() => changed(plan.linkRun(runId, sessionId))),
+    ),
+    tool(
       "ask_choice",
       "Affiche 2 à 5 boutons de réponse sous ton message, pour une question fermée.",
       { options: z.array(z.string().min(1).max(40)).min(2).max(5) },

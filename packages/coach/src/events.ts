@@ -1,6 +1,6 @@
 import { feelLog } from "./adaptation.ts";
 import { downgrade, equivalents, isHard, scaleSession, sessionLoad, toEasy } from "./catalog.ts";
-import { addDays, DAY_NAMES, dateOf, daysBetween, weekday } from "./dates.ts";
+import { addDays, DAY_NAMES, dateOf, daysBetween, mondayOf, weekday } from "./dates.ts";
 import { paces } from "./fitness.ts";
 import { resumeWeek, type ValidateCtx, validateWeek } from "./guards.ts";
 import { checkHard, proposeMoveSlots, replan } from "./placement.ts";
@@ -430,12 +430,12 @@ export function logFeel(st: State, sessionId: string, feel: Feel, run?: Activity
   return finish(st, { ...st, feels }, [], warnings);
 }
 
-const refuse = (st: State, id: string, message: string): Result => ({
+const refuse = (st: State, id: string, message: string, ruleId = "EV21"): Result => ({
   ok: false,
   state: st,
   previous: st,
   changes: [],
-  warnings: [{ ruleId: "EV21", message, sessionId: id }],
+  warnings: [{ ruleId, message, sessionId: id }],
 });
 
 /**
@@ -456,4 +456,20 @@ export function skipSession(st: State, id: string): Result {
   if (s.status !== "planned") return refuse(st, id, "Cette séance n'est plus prévue");
   const after: Session = { ...s, status: "skipped" };
   return finish(st, put(st, after), [change("EV21", s, after)], []);
+}
+
+/**
+ * EV35: the run counts for this session; on another day the session takes the run's start, as a run she moved
+ * (EV16). `workout`: the watch ran this session's workout, whatever its week; else only a session of the run's ISO
+ * week. Refused for a session neither planned nor done.
+ */
+export function linkRun(st: State, run: Activity, id: string, workout = false): Result {
+  const s = st.sessions.find((x) => x.id === id);
+  if (!s || (s.status !== "planned" && s.status !== "done"))
+    return refuse(st, id, "Cette séance n'est plus à faire", "EV35");
+  if (!workout && mondayOf(s.start) !== mondayOf(run.start))
+    return refuse(st, id, "Cette course n'est pas de la même semaine que la séance", "EV35");
+  const sameDay = dateOf(s.start) === dateOf(run.start);
+  const after: Session = sameDay ? { ...s, status: "done" } : { ...s, status: "done", start: run.start, manual: true };
+  return finish(st, put(st, after), [change(sameDay ? "EV16" : "EV35", s, after)], []);
 }
