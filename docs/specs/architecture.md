@@ -106,7 +106,7 @@ Pourquoi ce découpage :
 | Créer, programmer, supprimer une séance | impossible (API en lecture seule) | toujours non officiel |
 
 - **Règles** : la clé est échangée contre un jeton de 24 h (`POST /personalapitoken-service/personal-api/personal-api-key/token`, en-tête `Authorization: ApiKey …`), puis chaque lecture envoie `Authorization: Bearer …`. Une valeur absente côté officiel est complétée par la connexion non officielle, ouverte seulement dans ce cas. Si ce complément échoue, le bridge rend les données officielles partielles. 401 ou 403 : avertissement dans les logs, sans la clé, et lecture non officielle (clé refusée : pause de 10 min avant de la réessayer). 429 : l'API officielle n'est plus appelée pendant la durée de `Retry-After` (5 min sans en-tête), la lecture passe par le secours. Garmin ne publie aucune limite de débit.
-- **À vérifier avec la vraie clé** : ce que la vivoactive 4 renvoie réellement (sommeil, Body Battery, VO2max), la forme exacte de la réponse VO2max et la clé `overall` des scores de sommeil.
+- **À vérifier avec la vraie clé** : ce que la vivoactive 5 renvoie réellement (sommeil, Body Battery, VO2max), la forme exacte de la réponse VO2max et la clé `overall` des scores de sommeil.
 
 ### Reggie
 

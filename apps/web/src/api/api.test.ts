@@ -291,7 +291,7 @@ describe("http client, reading", () => {
       distanceM: 10000,
       timeMin: 52,
       splits: [],
-      reggie: "Bravo Anna.",
+      reggie: "Bravo.",
       recovery: "une semaine de footings faciles",
     };
     const { api, sent } = server({
@@ -531,13 +531,13 @@ describe("http client, reading", () => {
     expect(sprints.intensity).toBe("easy");
     expect(sprints.title).toBe("Footing et accélérations");
     expect(sprints.mainSet).toBe("6 accélérations de 10 s");
-    // As the watch runs it: a « Répéter 6 fois » group around the sprint and its jog back, every line with a pace.
+    // As the watch runs it: a « Répéter 6 fois » group around the sprint and its jog back; a sprint says how, no pace (C4).
     expect(sprints.steps).toEqual([
       { label: "Footing · 29 min", pace: "5'25 à 6'29\u00a0/km", tone: "plain", minutes: 29 },
       {
         repeat: 6,
         steps: [
-          { label: "Accélération · 10 s", pace: "4'25\u00a0/km", tone: "hard", minutes: 1 / 6 },
+          { label: "Accélération · 10 s", pace: "vite et relâché", tone: "hard", minutes: 1 / 6 },
           { label: "Récupérer · 1 min 30", pace: "5'25 à 6'29\u00a0/km", tone: "muted", minutes: 1.5 },
         ],
       },
@@ -554,7 +554,7 @@ describe("http client, reading", () => {
     expect(strides.mainSet).toBe("6 accélérations de 20 s");
     expect(strides.steps).toEqual([
       { label: "Footing · 45 min", pace: "5'25 à 6'29\u00a0/km", tone: "plain", minutes: 45 },
-      { repeat: 6, steps: [{ label: "Accélération · 20 s", pace: "4'25\u00a0/km", tone: "hard", minutes: 1 / 3 }] },
+      { repeat: 6, steps: [{ label: "Accélération · 20 s", pace: "vite et relâché", tone: "hard", minutes: 1 / 3 }] },
     ]);
     const race = { paceSKm: [313, 313] as [number, number], rpe: 6 };
     const long = toRun(

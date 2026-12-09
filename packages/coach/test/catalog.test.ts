@@ -40,13 +40,19 @@ describe("buildSession (C1)", () => {
     expect(h.steps[1]).toMatchObject({ reps: 6, durMin: 10 / 60, zone: "R", target: { rpe: 8 } });
     expect(h.steps[1]?.target.paceSKm).toEqual([ctx.paces.R, ctx.paces.R]);
     expect(h.steps[2]).toMatchObject({
-      reps: 5,
+      reps: 6,
       durMin: 1.5,
       zone: "E",
       target: { paceSKm: [ctx.paces.E, ctx.paces.E] },
     });
     expect(h.durMin).toBeLessThanOrEqual(48);
     expect(isHard(h)).toBe(false);
+  });
+
+  it("keeps the sprints of the week before in a deload week (C-9c)", () => {
+    const reps = (deload: boolean, progressionStep: number) =>
+      buildSession("E", { ...ctx, phase: "base", durMin: 48, sprints: true, deload, progressionStep }).steps[1]?.reps;
+    expect([reps(false, 1), reps(true, 2), reps(true, 0)]).toEqual([8, 8, 6]);
   });
 
   it("sizes an I to 4 × 3 min with 3 min recoveries (C-2)", () => {
@@ -117,7 +123,7 @@ describe("buildSession (C1)", () => {
     const steps = buildSession("E", { ...ctx, strides: true }).steps.slice(-2);
     expect(steps).toMatchObject([
       { kind: "strides", reps: 6, durMin: 1 / 3 },
-      { kind: "recover", reps: 5, durMin: 1, zone: "E" },
+      { kind: "recover", reps: 6, durMin: 1, zone: "E" },
     ]);
   });
 
@@ -228,10 +234,11 @@ describe("session transforms", () => {
     // Parcours F7: 8 sprints in 50 min, « Plus court » took only 8 min off its warm-up (-16 %).
     const run = buildSession("E", { ...ctx, phase: "base", progressionStep: 1, durMin: 50, sprints: true });
     const short = scaleSession(run, 0.75, 5);
-    expect(run.durMin).toBeCloseTo(49.8, 1);
+    expect(run.durMin).toBeCloseTo(49.3, 1);
     expect(short.steps[0]?.durMin).toBe(15);
     expect(short.steps.slice(1)).toEqual(run.steps.slice(1));
-    expect(1 - short.durMin / run.durMin).toBeGreaterThanOrEqual(0.25);
+    // Rounded to 5 min, the quarter comes to 22 % once each sprint has its recovery (m2).
+    expect(short.durMin).toBeCloseTo(38.3, 1);
   });
 
   it("makes an easy run of the same moment, never above the original RPE", () => {

@@ -26,12 +26,11 @@ const garminKinds: Record<Step["kind"], WorkoutStep["kind"]> = {
  */
 const zoneHalfWidth = (step: Step): number => (step.zone === "E" ? 10 : 5);
 
-function toGarminStep(step: Step): WorkoutStep {
+function toGarminStep(step: Step, free: boolean): WorkoutStep {
   // Distance wins when both are given: the watch then ends the step at the right place.
   if (!step.distM && !step.durMin) throw new Error("Étape sans durée ni distance : la montre ne saurait pas la finir");
   const end = step.distM ? { distanceM: step.distM } : { durationS: Math.round((step.durMin ?? 0) * 60) };
-  // A GPS cannot read a pace over 10 or 20 s: these steps go without a target (C4).
-  const pace = step.kind === "strides" ? undefined : step.target.paceSKm;
+  const pace = free ? undefined : step.target.paceSKm;
   if (!pace) return { kind: garminKinds[step.kind], ...end };
   const [a, b] = pace;
   const w = zoneHalfWidth(step);
@@ -48,10 +47,16 @@ function toGarminStep(step: Step): WorkoutStep {
  * one open run of its duration.
  */
 export function toWorkoutRequest(session: PlannedSession): WorkoutRequest {
+  /**
+   * C4: a GPS cannot read a pace over 10 or 20 s, nor right after a sprint: strides and their recovery go without a
+   * target. The TEST is run all out: a target would stop her at the level it measures (M2).
+   */
+  const free = (step: Step, group: Step[]) =>
+    group.some((s) => s.kind === "strides") || (session.type === "TEST" && step.kind === "work");
   const steps: RequestStep[] = stepBlocks(session.steps).map((b) =>
     b.kind === "step"
-      ? toGarminStep(b.step)
-      : { kind: "repeat", iterations: b.times, steps: b.steps.map(toGarminStep) },
+      ? toGarminStep(b.step, free(b.step, [b.step]))
+      : { kind: "repeat", iterations: b.times, steps: b.steps.map((s) => toGarminStep(s, free(s, b.steps))) },
   );
   if (steps.length === 0) steps.push({ kind: "interval", durationS: session.durMin * 60 });
   return { name: sessionTitle(session), date: dateOf(session.start), steps };

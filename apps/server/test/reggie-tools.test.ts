@@ -48,6 +48,8 @@ describe("Reggie's tools", () => {
       "change_goal",
       "explain_session",
       "link_run",
+      "skip_session",
+      "confirm_done",
       "ask_choice",
       "ask_level",
     ]);
@@ -376,5 +378,46 @@ describe("Reggie's tools", () => {
     expect(await refused("r2", "tonight")).toBe("Une autre course compte déjà pour cette séance.");
     expect(await refused("r2", "next")).toBe("Cette course n'est pas de la même semaine que la séance");
     expect(await refused("missing", "next")).toBe("Cette course est introuvable.");
+  });
+
+  // Prod: « je ne peux pas supprimer une séance », « je n'ai pas d'outil pour la marquer comme faite » (audit C1).
+  it("passes a session and marks one done without the watch, as the app's buttons do (EV21)", async () => {
+    const t = prepare();
+    t.stores.plannedSession.put(session("dawn", "2026-11-16T07:00", { durMin: 30 }));
+
+    const skipped = await t.call("skip_session", { sessionId: "tonight" });
+    expect(skipped.json.change.summary).toBe("Séance sautée");
+    expect(t.stores.plannedSession.get("tonight")?.status).toBe("skipped");
+    const done = await t.call("confirm_done", { sessionId: "dawn" });
+    expect(done.json.change.summary).toBe("Séance faite");
+    expect(t.stores.plannedSession.get("dawn")?.status).toBe("done");
+    expect(t.widgets).toHaveLength(2);
+    expect((await t.call("skip_session", { sessionId: "tonight" })).json.refused).toBe(
+      "Cette séance n'est plus à venir : elle ne change plus.",
+    );
+  });
+
+  it("takes back what a run in more changed once Reggie links it to a session (audit m7)", async () => {
+    const run = { id: "r1", start: "2026-11-16T07:00", durMin: 45, distM: 7500 };
+    const note = { note: "Ta course en plus de lundi était rapide.", until: "2026-11-19" };
+    const shorter = session("tonight", "2026-11-16T18:00", { type: "I", durMin: 40 });
+    const adapting = setup({
+      coach: {
+        ...fakeCoach,
+        adaptToRun: (st) => ({
+          state: { ...st, sessions: st.sessions.map((s) => (s.id === "tonight" ? shorter : s)) },
+          changes: [],
+          warnings: [],
+          ...note,
+        }),
+      },
+    });
+    adapting.stores.plannedSession.put(session("tonight", "2026-11-16T18:00", { type: "I", durMin: 60 }));
+    adapting.stores.activity.put(run);
+    adapting.services.plan.adaptToRun(run);
+    expect(adapting.stores.plannedSession.get("tonight")?.durMin).toBe(40);
+
+    adapting.services.plan.linkRun("r1", "tonight");
+    expect(adapting.stores.plannedSession.get("tonight")).toMatchObject({ status: "done", durMin: 60 });
   });
 });

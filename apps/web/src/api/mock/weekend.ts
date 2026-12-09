@@ -55,7 +55,7 @@ export const RACE: Omit<RaceResult, "date"> = {
     { toKm: 21.1, paceSKm: 298 },
   ],
   reggie:
-    "Plus rapide sur la deuxième moitié que sur la première. Ta fin a été ta portion la plus rapide. Bravo Anna. Repose-toi bien cette semaine.",
+    "Plus rapide sur la deuxième moitié que sur la première. Ta fin a été ta portion la plus rapide. Bravo. Repose-toi bien cette semaine.",
   recovery: "deux semaines de footings faciles",
 };
 

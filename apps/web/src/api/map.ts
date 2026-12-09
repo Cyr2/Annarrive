@@ -157,9 +157,11 @@ function labelOf(step: ServerStep, footing: boolean): string | undefined {
 
 function toLine(step: ServerStep, footing = false): StepLine {
   const { paceSKm } = step.target;
+  // C4: the watch reads no pace over 10 or 20 s, so the app gives none either.
+  const pace = step.kind === "strides" ? "vite et relâché" : paceSKm ? paceLabel(paceSKm) : "";
   return {
     label: [labelOf(step, footing), size(step)].filter(Boolean).join(" · "),
-    pace: paceSKm ? paceLabel(paceSKm) : "",
+    pace,
     tone: toneOf(step),
     ...(step.durMin ? { minutes: step.durMin } : {}),
   };

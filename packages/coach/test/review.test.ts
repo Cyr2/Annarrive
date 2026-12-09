@@ -88,7 +88,10 @@ describe("le bilan du dimanche (BR)", () => {
       /plus légère, avec 2 courses de moins\.$/,
     );
     const race = [{ ...hard("race", at(13, "09:00")), type: "RACE" as const }];
-    expect(weekReview(input({ next: race })).reggie).toMatch(/c'est ta course\.$/);
+    expect(weekReview(input({ next: race })).reggie).toMatch(/c'est ton objectif\.$/);
+    // Audit m12: Reggie names the goal by its distance, never « ta course ».
+    const semi = race.map((s) => ({ ...s, steps: s.steps.map((st) => ({ ...st, distM: 21097.5 })) }));
+    expect(weekReview(input({ next: semi })).reggie).toMatch(/c'est ton semi\.$/);
     expect(weekReview(input({ next: [] })).reggie).toBe("Tu as fait toutes tes courses.");
   });
 
@@ -100,7 +103,7 @@ describe("le bilan du dimanche (BR)", () => {
       "Tu as fait toutes tes courses. Cette semaine garde le même volume.",
     );
     const race = [{ ...hard("race", at(13, "09:00")), type: "RACE" as const }];
-    expect(weekReview(input({ next: race, monday: true })).reggie).toMatch(/Cette semaine, c'est ta course\.$/);
+    expect(weekReview(input({ next: race, monday: true })).reggie).toMatch(/Cette semaine, c'est ton objectif\.$/);
   });
 
   it("never makes up for a missed run in its words (BR5)", () => {
@@ -158,10 +161,10 @@ describe("après la course objectif (RR)", () => {
   it("says a negative split, an even race and a fast finish (RR5)", () => {
     const negative = race(107, { laps: [...laps(10, 310), ...laps(10, 300), ...laps(1, 290)] });
     expect(raceReport(SEMI, negative).reggie).toBe(
-      "Plus rapide sur la deuxième moitié que sur la première. Ta fin a été ta portion la plus rapide. Bravo Anna. Repose-toi bien cette semaine.",
+      "Plus rapide sur la deuxième moitié que sur la première. Ta fin a été ta portion la plus rapide. Bravo. Repose-toi bien cette semaine.",
     );
     expect(raceReport(SEMI, race(107, { laps: laps(21, 305) })).reggie).toMatch(/^Une allure régulière/);
-    expect(raceReport(SEMI, race(107)).reggie).toBe("Bravo Anna. Repose-toi bien cette semaine.");
+    expect(raceReport(SEMI, race(107)).reggie).toBe("Bravo. Repose-toi bien cette semaine.");
   });
 });
 
@@ -171,15 +174,15 @@ describe("après la course : les semaines faciles selon la distance (MA6)", () =
 
   it("gives one week at 75 % after a 10 km, with strides (MA-5)", () => {
     const w = postRaceWeek(180, P40, 10000, 1);
-    // The strides come on top of the footing (+7 min), as in every footing with strides.
-    expect(minutes(w)).toEqual([52, 45, 45]);
+    // The strides come on top of the footing (+8 min), as in every footing with strides.
+    expect(minutes(w)).toEqual([53, 45, 45]);
     expect(w.every((s) => s.type === "E")).toBe(true);
     expect(strides(w)).toBe(1);
   });
 
   it("gives two weeks at 50 % then 75 % after a half, strides in the second only (MA-8)", () => {
     expect(minutes(postRaceWeek(180, P40, 21097.5, 1))).toEqual([30, 30, 30]);
-    expect(minutes(postRaceWeek(180, P40, 21097.5, 2))).toEqual([52, 45, 45]);
+    expect(minutes(postRaceWeek(180, P40, 21097.5, 2))).toEqual([53, 45, 45]);
     expect(strides(postRaceWeek(180, P40, 21097.5, 1))).toBe(0);
     expect(strides(postRaceWeek(180, P40, 21097.5, 2))).toBe(1);
   });
@@ -187,7 +190,7 @@ describe("après la course : les semaines faciles selon la distance (MA6)", () =
   it("gives three weeks after a marathon, two runs the first, strides in the third (MA-11)", () => {
     expect(minutes(postRaceWeek(240, P40, 42195, 1))).toEqual([42, 42]);
     expect(minutes(postRaceWeek(240, P40, 42195, 2))).toEqual([48, 48, 48]);
-    expect(minutes(postRaceWeek(240, P40, 42195, 3))).toEqual([71, 64, 64]);
+    expect(minutes(postRaceWeek(240, P40, 42195, 3))).toEqual([72, 64, 64]);
     expect([1, 2, 3].map((k) => strides(postRaceWeek(240, P40, 42195, k)))).toEqual([0, 0, 1]);
   });
 

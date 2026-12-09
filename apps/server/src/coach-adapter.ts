@@ -502,6 +502,11 @@ export const coachAdapter: CoachPort = {
     return fromResult(st, coach.skipSession(toState(st, mondayOf(dateOf(now)), true), id), now);
   },
 
+  detectMissed(st, now) {
+    // The sync just read Garmin (lastSync = now) and linked its runs (EV35, AD7): none is linked twice here.
+    return fromResult(st, coach.detectMissed(toState(st, mondayOf(dateOf(now)), true), [], now, now), now);
+  },
+
   feelBetter(st, now) {
     return fromResult(st, coach.feelBetter(toState(st, mondayOf(dateOf(now)), true), now), now);
   },

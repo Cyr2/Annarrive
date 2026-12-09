@@ -100,11 +100,20 @@ function runsText(more: number): string {
   return `, avec ${n === 1 ? "une course" : `${n} courses`} de ${more > 0 ? "plus" : "moins"}`;
 }
 
+/** Her goal named by its distance, as Reggie names it (« ton semi »), never « ta course ». */
+function goalName(race: Session): string {
+  const distM = sum(race.steps.map((s) => (s.distM ?? 0) * (s.reps ?? 1)));
+  if (distM >= 42000) return "ton marathon";
+  if (distM >= 21000) return "ton semi";
+  return distM > 0 ? `ton ${Math.round(distM / 1000)} km` : "ton objectif";
+}
+
 /** BR6: next week against this one, in volume and in runs. */
 function nextLine(input: ReviewInput, plannedMin: number, planned: number): string {
   const next = input.next.filter((s) => s.status !== "cancelled" && s.status !== "skipped");
   const week = input.monday ? "Cette semaine" : "La semaine prochaine";
-  if (next.some((s) => s.type === "RACE")) return `${week}, c'est ta course.`;
+  const race = next.find((s) => s.type === "RACE");
+  if (race) return `${week}, c'est ${goalName(race)}.`;
   const nextMin = sum(next.map((s) => s.durMin));
   if (nextMin === 0 || plannedMin === 0) return "";
   const ratio = nextMin / plannedMin;
@@ -224,7 +233,7 @@ function raceLine(splits: RaceSplit[]): string {
   const last = paces.at(-1);
   if (last !== undefined && paces.length > 2 && paces.every((p) => p >= last))
     parts.push("Ta fin a été ta portion la plus rapide.");
-  return [...parts, "Bravo Anna. Repose-toi bien cette semaine."].join(" ");
+  return [...parts, "Bravo. Repose-toi bien cette semaine."].join(" ");
 }
 
 export type RaceReport = {

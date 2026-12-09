@@ -56,7 +56,7 @@ const STRIDES: RunSeed = {
   ...easyRun("17:30", 40, "Footing et accélérations"),
   steps: [
     { label: "30 min", minutes: 30, pace: "6'30 /km", tone: "plain" },
-    { repeat: 6, steps: [{ label: "Accélération · 20 s", pace: "4'25 /km", tone: "hard" }] },
+    { repeat: 6, steps: [{ label: "Accélération · 20 s", pace: "vite et relâché", tone: "hard" }] },
   ],
 };
 

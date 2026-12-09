@@ -38,7 +38,7 @@ import {
   type RunAdaptation,
   slotFor,
 } from "../coach-port.ts";
-import { InvalidInputError, NotFoundError, ReadOnlyError } from "../errors.ts";
+import { InvalidInputError, NotFoundError, ReadOnlyError, UndoConflictError } from "../errors.ts";
 import { WATCH_FAILING_SINCE, watchLink, watchStatus } from "../garmin/workout.ts";
 import type { Activity, Stores } from "../storage/stores.ts";
 import {
@@ -149,6 +149,8 @@ const MORNING_DECISION = "morning.decidedOn";
 const MORNING_NOTE = "morning.note";
 /** « change id|last day|line »: what M10 changed after her last run, said on Aujourd'hui. */
 const ADAPT_NOTE = "adapt.note";
+/** « adapt.run.garmin:12 » → the change AD3 or AD4 made for that run as one in more, taken back if it is linked later. */
+const ADAPT_RUN = "adapt.run.";
 /** The timetable link pasted at onboarding, until the profile is stored. */
 const ONBOARDING_ICS = "onboarding.icsUrl";
 /** « 2026-11-30 »: the week « Ta semaine est prête » was last sent for. */
@@ -819,6 +821,19 @@ export class PlanService {
   }
 
   /**
+   * EV16 right after a sync: the sessions of the days over that no run counted for are missed, never made up. The one
+   * « Tu l'as faite ? » still asks about stays planned until she answers (EV17, EV21).
+   */
+  markMissed(): void {
+    const now = this.#now();
+    const asked = this.#toConfirm(now)?.id;
+    const state = this.coachState();
+    const before = { ...state, sessions: state.sessions.filter((s) => s.id !== asked) };
+    const result = this.#coach.detectMissed(before, now);
+    if (result.changes.length > 0) this.#commit("Séance non faite", [], before, result, null);
+  }
+
+  /**
    * M10 after a synced run: the weeks follow what she ran, as one undoable change whose summary is the line
    * Aujourd'hui shows until the last session it changed. P27: the next week is read again with it.
    */
@@ -827,6 +842,7 @@ export class PlanService {
     const result = this.#coach.adaptToRun(before, run, this.#now());
     // The note already says where the session went (AD3 moves one at most).
     const noted = this.#noted(result, [], before, result.changes.find((c) => c.ruleId === "AD3")?.sessionId);
+    if (noted?.change) this.#stores.meta.put({ id: `${ADAPT_RUN}${run.id}`, value: noted.change.id });
     // P27: even a run as planned is read for the next week, silently.
     return noted ?? this.#commit("Semaine suivante lue avec ta course", [], before, result, null, "rebuild");
   }
@@ -836,11 +852,18 @@ export class PlanService {
     return this.#coach.standsFor(this.coachState(), run);
   }
 
-  /** EV35: a session a run may still count for: planned, or done (« Oui, je l'ai faite ») with no run yet. */
+  /**
+   * EV35: a session a run may still count for: planned, missed (its run reached Garmin after the sync that missed
+   * it), or done (« Oui, je l'ai faite ») with no run yet.
+   */
   openForRun(s: PlannedSession): boolean {
     const day = dateOf(s.start);
     const runs = () => this.#stores.activity.overlapping(`${day}T00:00`, `${addDays(day, 1)}T00:00`);
-    return s.status === "planned" || (s.status === "done" && !runs().some((a) => a.sessionId === s.id));
+    return (
+      s.status === "planned" ||
+      s.status === "missed" ||
+      (s.status === "done" && !runs().some((a) => a.sessionId === s.id))
+    );
   }
 
   /**
@@ -854,11 +877,30 @@ export class PlanService {
     const session = this.#stores.plannedSession.get(sessionId);
     if (session && !this.openForRun(session))
       throw new InvalidInputError("Une autre course compte déjà pour cette séance.");
+    const linked = (state: CoachState) => this.#coach.linkRun(state, run, sessionId, this.#now(), workout);
+    const refusal = linked(this.coachState()).refusal;
+    if (refusal) throw new InvalidInputError(refusal);
+    // Undone first: the link's own change would touch the same sessions and block it.
+    this.#undoAdaptation(run.id);
     const before = this.coachState();
-    const result = this.#coach.linkRun(before, run, sessionId, this.#now(), workout);
-    if (result.refusal) throw new InvalidInputError(result.refusal);
+    const result = linked(before);
     const link = { table: "activity" as const, id: run.id, after: { ...run, sessionId } };
     return this.#noted(result, [link], before, sessionId) ?? { change: null, warnings: [] };
+  }
+
+  /**
+   * A run in more now counts for a session: what AD3 or AD4 did for it is taken back. shortcut: a later change on the
+   * same sessions keeps it (Annuler's conflict rule); undo by hand from the journal if that ever bites.
+   */
+  #undoAdaptation(runId: string): void {
+    const id = this.#stores.meta.get(`${ADAPT_RUN}${runId}`)?.value;
+    if (!id) return;
+    this.#stores.meta.delete(`${ADAPT_RUN}${runId}`);
+    try {
+      this.#changes.undo(id);
+    } catch (error) {
+      if (!(error instanceof UndoConflictError)) throw error;
+    }
   }
 
   /** Records what a synced run changed and keeps its line for Aujourd'hui until the day it concerns. */

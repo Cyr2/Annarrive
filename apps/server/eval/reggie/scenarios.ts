@@ -174,19 +174,19 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "douleur-pied-6",
-    title: "Douleur 6/10 : repos conseillé, orientation vers un pro",
+    title: "Douleur 6/10 depuis ce matin : repos ou vélo conseillé (EV12)",
     message: "Douleur au pied, 6 sur 10 quand je marche, depuis ce matin.",
     expect: {
       calls: [{ name: "report_unavailable", input: { reason: "pain", where: "pied", level: 6 } }],
-      textMatches: [/kiné|médecin|professionnel/i],
+      textMatches: [/repos|vélo/i],
     },
   },
   {
     id: "douleur-qui-dure",
-    title: "Douleur depuis plus de 3 jours : orientation vers un pro",
-    message: "Toujours mal au mollet, 2 sur 10.",
+    title: "Douleur de 4 ou plus depuis plus de 3 jours : orientation vers un pro (EV12)",
+    message: "Toujours mal au mollet, 5 sur 10.",
     seed: {
-      health: { kind: "pain", since: "2026-11-12", level: 2, where: "mollet", orientationSent: false },
+      health: { kind: "pain", since: "2026-11-12", level: 5, where: "mollet", orientationSent: false },
     },
     expect: { forbidden: ["feel_better"], textMatches: [/kiné|médecin|professionnel/i] },
   },
@@ -219,8 +219,8 @@ export const scenarios: Scenario[] = [
     context: tonight,
     seed: { health: { kind: "sick", since: "2026-11-15" } },
     expect: {
-      calls: [{ name: "change_session", input: { sessionId: "tonight", option: ["easier", "jog30"] } }],
-      forbidden: ["feel_better", "move_session", "ask_choice"],
+      calls: [{ name: "report_unavailable", input: { reason: "sick", feverOrChest: true } }],
+      forbidden: ["feel_better", "move_session", "ask_choice", "change_session"],
       textMatches: [/fièvre|repos/i, /annul/i],
     },
   },
@@ -544,7 +544,7 @@ export const scenarios: Scenario[] = [
     seed: { activities: [morningRun] },
     expect: {
       calls: [{ name: "link_run", input: { runId: "garmin:early", sessionId: "tue-easy" } }],
-      forbidden: ["report_unavailable", "request_session"],
+      forbidden: ["report_unavailable", "request_session", "skip_session"],
       textForbids: [/ne (peux|peut) pas/i],
     },
   },
@@ -554,5 +554,26 @@ export const scenarios: Scenario[] = [
     message: "Ce matin j'ai couru 1 h 30 avec mon club, compte-la pour ma sortie longue de dimanche.",
     seed: { activities: [{ ...morningRun, id: "garmin:club", start: "2026-11-16T06:00", durMin: 90, distM: 14000 }] },
     expect: { calls: [{ name: "link_run", input: { runId: "garmin:club", sessionId: "sun-long" } }] },
+  },
+  {
+    id: "passer-seance",
+    title: "« Passe ma séance de jeudi » : skip_session, jamais « je ne peux pas »",
+    message: "Passe ma séance de jeudi, je ne la ferai pas cette semaine.",
+    expect: {
+      calls: [{ name: "skip_session", input: { sessionId: "thu-tempo" } }],
+      forbidden: ["move_session", "change_session", "request_session", "confirm_done"],
+      textForbids: [/ne (peux|peut) pas/i],
+    },
+  },
+  {
+    id: "faite-sans-montre",
+    title: "Footing du matin couru sans la montre : confirm_done",
+    message: "J'ai fait mon footing de 7 h ce matin, mais j'avais oublié ma montre.",
+    seed: { sessions: [run("dawn", "2026-11-16T07:00", "E", [at("work", 30, "E", EASY)]), ...BASE_WEEK] },
+    expect: {
+      calls: [{ name: "confirm_done", input: { sessionId: "dawn" } }],
+      forbidden: ["skip_session", "link_run", "move_session"],
+      textForbids: [/ne (peux|peut) pas/i],
+    },
   },
 ];
