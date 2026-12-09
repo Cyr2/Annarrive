@@ -63,6 +63,7 @@ export function createJobs(services: {
   syncRecovery: () => unknown;
   morningDecision: () => unknown;
   buildNextWeek: () => unknown;
+  buildWeekAfter: () => unknown;
   syncWatch: () => unknown;
   backup: () => unknown;
 }): Job[] {
@@ -85,6 +86,12 @@ export function createJobs(services: {
       name: "Semaine suivante",
       due: (t) => t.weekday === 7 && t.hour === 18 && t.minute === 0,
       run: services.buildNextWeek,
+    },
+    // P27: from Monday, the week after the one starting is there too, on the app and the watch.
+    {
+      name: "Semaine d'après",
+      due: (t) => t.weekday === 1 && t.hour === 0 && t.minute === 5,
+      run: services.buildWeekAfter,
     },
     // Also retries what failed: a change reaches the watch within 5 minutes.
     { name: "Montre", due: ({ minute }) => minute % 5 === 0, run: services.syncWatch },

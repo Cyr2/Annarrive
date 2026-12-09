@@ -83,7 +83,7 @@ export function reggieTools(plan: PlanService, fitness: FitnessService, widgets:
     tool("get_today", "Séance du jour et emploi du temps d'aujourd'hui.", {}, () => run(() => plan.today())),
     tool(
       "get_week",
-      "Séances et événements d'une semaine ISO (par défaut la semaine en cours).",
+      "Séances et événements d'une semaine ISO (par défaut la semaine en cours ; la suivante est déjà prévue).",
       { week: isoWeekSchema.optional().describe("Semaine ISO, par exemple 2026-W47") },
       ({ week }) => run(() => plan.week(week ?? isoWeekOf(plan.today().date))),
     ),

@@ -1,7 +1,14 @@
 import * as coach from "@annarrive/coach";
 import { workoutRequestSchema } from "@annarrive/protocol";
 import { describe, expect, it } from "vitest";
-import { toWorkoutRequest, WATCH_GIVE_UP_MS, watchLink, watchStatus, workoutHash } from "../src/garmin/workout.ts";
+import {
+  touchesWatch,
+  toWorkoutRequest,
+  WATCH_GIVE_UP_MS,
+  watchLink,
+  watchStatus,
+  workoutHash,
+} from "../src/garmin/workout.ts";
 import { session } from "./helpers.ts";
 
 describe("toWorkoutRequest", () => {
@@ -136,9 +143,16 @@ describe("watchStatus", () => {
     expect(watchStatus(later, { status: "sent", hash: workoutHash(run) }, today)).toBe("sent");
   });
 
-  it("has no status outside the 7 days on the watch or once the run is no longer planned", () => {
-    expect(watchStatus({ ...run, start: "2026-11-23T18:00" }, undefined, today)).toBeNull();
+  it("has no status outside the 14 days on the watch or once the run is no longer planned (P27)", () => {
+    expect(watchStatus({ ...run, start: "2026-11-29T18:00" }, undefined, today)).toBe("pending");
+    expect(watchStatus({ ...run, start: "2026-11-30T18:00" }, undefined, today)).toBeNull();
     expect(watchStatus({ ...run, start: "2026-11-15T18:00" }, undefined, today)).toBeNull();
     expect(watchStatus({ ...run, status: "done" }, undefined, today)).toBeNull();
+  });
+
+  it("leaves the watch alone for a change beyond the next 14 days (P27)", () => {
+    const write = (start: string) => [{ table: "planned_session", before: null, after: { ...run, start } }];
+    expect(touchesWatch(write("2026-11-29T18:00"), today)).toBe(true);
+    expect(touchesWatch(write("2026-11-30T18:00"), today)).toBe(false);
   });
 });

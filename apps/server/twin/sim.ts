@@ -1,7 +1,7 @@
 import * as coach from "@annarrive/coach";
 import { type CalendarEvent, changeResponseSchema, moveSlotsSchema, type PlannedSession } from "@annarrive/protocol";
 import { toSession } from "../src/coach-adapter.ts";
-import { onWatch, workoutHash } from "../src/garmin/workout.ts";
+import { onWatch, WATCH_DAYS, workoutHash } from "../src/garmin/workout.ts";
 import { occurrences } from "../src/services/calendar.ts";
 import { planTables } from "../src/storage/stores.ts";
 import { addDays, addMinutes, dateOf, mondayOf } from "../src/time.ts";
@@ -331,7 +331,7 @@ function checkWatch(ctx: Context): void {
   const today = dateOf(ctx.w.now());
   const syncs = ctx.w.stores.watchSync.list();
   const onWatch_ = ctx.w.stores.plannedSession
-    .overlapping(`${today}T00:00`, `${addDays(today, 7)}T00:00`)
+    .overlapping(`${today}T00:00`, `${addDays(today, WATCH_DAYS)}T00:00`)
     .filter((s) => onWatch(s, today));
   for (const s of onWatch_) {
     const sync = syncs.find((x) => x.id === s.id);

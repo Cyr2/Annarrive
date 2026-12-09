@@ -238,6 +238,10 @@ function WeekHeader({ range = " ", offset, onOffset, onAdd, filter, onFilter, gr
   );
 }
 
+/** P27: the app builds this week and the next; a later one fills on the Monday before it. */
+const emptyLine = (offset: number): string | null =>
+  offset >= 2 ? "Reggie prépare cette semaine le lundi d'avant." : null;
+
 /**
  * Semaine: the strip says the week at a glance (load per day, today, what is left), then each day on a time
  * column. A long press lifts a session onto another day; + adds strength, a revision or a busy slot.
@@ -299,7 +303,7 @@ export default function WeekScreen() {
               title="Rien de prévu pour l'instant"
               action={!week.readOnly && <Button onClick={add}>Ajouter</Button>}
             >
-              Ta semaine se remplit le dimanche soir.
+              {emptyLine(offset)}
             </EmptyState>
           )}
 

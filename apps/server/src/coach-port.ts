@@ -144,6 +144,8 @@ export interface CoachPort {
   decisionDue(now: string, sessionStart: string | null, nightSynced: boolean): boolean;
   /** M1 `initialFitness` (F10): history first, then Garmin VO2max or the declared time; null when nothing is known. */
   estimateFitness(st: CoachState, vo2max: number | undefined, now: string): Omit<FitnessEstimate, "id" | "date"> | null;
+  /** F10 `confirmsLevel`: the measured level that confirms her provisional one, read at each week build; else null. */
+  confirmLevel(st: CoachState, vo2max: number | undefined, now: string): Omit<FitnessEstimate, "id" | "date"> | null;
   /**
    * M8 after a new run: F10 while the level is provisional, else RC1 and RC2 for a race or test, then F10 again
    * (rise only) while the level is one F10 measured on its own. `past`: the proposals she answered (RC8).

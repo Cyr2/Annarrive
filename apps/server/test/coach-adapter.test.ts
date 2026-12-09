@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { buildSession, isHard, paces } from "@annarrive/coach";
+import { buildSession, isHard, paces, predictTime } from "@annarrive/coach";
 import {
   type CalendarEvent,
   changeResponseSchema,
@@ -158,6 +158,98 @@ describe("coach adapter: building weeks", () => {
     const week = t.services.plan.coachState().sessions.filter((s) => s.start >= "2026-11-16");
     expect(week).toHaveLength(3);
     expect(week.filter((s) => isHard(toSession(s)))).toHaveLength(1);
+  });
+});
+
+describe("coach adapter: two weeks ahead (P27)", () => {
+  /** Wednesday 18 November 2026, 9:00 in Paris. */
+  const WEDNESDAY = new Date("2026-11-18T08:00:00Z");
+  const NEXT_MONDAY = "2026-11-23";
+
+  async function planned() {
+    const t = await ready({ onboarded: true });
+    t.setNow(WEDNESDAY);
+    history(t, "2026-11-16");
+    t.stores.fitnessEstimate.put({ id: "2026-11-01", date: "2026-11-01", vdot: 40, source: "test" });
+    await t.call("PUT", "/api/program", { goal: { distanceM: 21097.5, date: "2027-03-14" } });
+    const next = () => t.services.plan.coachState().sessions.filter((s) => s.start >= NEXT_MONDAY);
+    const thisWeek = () => t.services.plan.coachState().sessions.filter((s) => s.start < NEXT_MONDAY);
+    const minutes = (list: PlannedSession[]) => list.reduce((sum, s) => sum + s.durMin, 0);
+    return { t, next, thisWeek, minutes };
+  }
+
+  it("P-45: rebuilds next week from this week as it now stands, keeps what she moved, undoes as one", async () => {
+    const { t, next, thisWeek, minutes } = await planned();
+    const full = minutes(next());
+    expect(full).toBeGreaterThan(0);
+    // What she moved into next week stays where she put it.
+    const easy = next().find((s) => s.type === "E");
+    if (!easy) throw new Error("no easy run next week");
+    const day = `${addDays(easy.start.slice(0, 10), easy.start.slice(0, 10) === "2026-11-29" ? -1 : 1)}T07:00`;
+    const moved = await change(t, "POST", `/api/sessions/${easy.id}/move`, { start: day });
+    expect(moved.change?.summary).not.toContain("déplacées");
+    expect(t.stores.plannedSession.get(easy.id)).toMatchObject({ start: day, manual: true });
+    // Every run left this week skipped: next week reads a lighter week, G2 sizes it down.
+    const left = thisWeek().filter((x) => x.status === "planned");
+    let skipped = { change: null as { id: string } | null, next: 0 };
+    for (const s of left) {
+      const before = minutes(next());
+      skipped = { change: (await change(t, "POST", `/api/sessions/${s.id}/skip`)).change, next: before };
+    }
+    expect(minutes(next())).toBeLessThan(full);
+    expect(t.stores.plannedSession.get(easy.id)?.start).toBe(day);
+    // Annuler on the last skip gives back next week as it was.
+    expect((await t.call("POST", `/api/changes/${skipped.change?.id}/undo`)).status).toBe(200);
+    expect(minutes(next())).toBe(skipped.next);
+  });
+
+  it("F10: a provisional level a race reads within 0.5 is recorded as measured at the Sunday build, no test", async () => {
+    const t = await ready({ onboarded: true });
+    t.setNow(SUNDAY_6PM);
+    history(t, "2026-11-16");
+    await t.call("PUT", "/api/program", { goal: { distanceM: 21097.5, date: "2027-03-14" } });
+    const provisional = { id: "2026-11-15", date: "2026-11-15", vdot: 40, source: "declared", provisional: true };
+    t.stores.fitnessEstimate.put(provisional);
+    const race = (id: string, vdot: number) => ({
+      id,
+      start: "2026-11-21T10:00",
+      durMin: predictTime(vdot, 10000),
+      distM: 10000,
+      isRace: true,
+      avgHr: 175,
+    });
+    t.stores.activity.put(race("race", 40.2));
+    t.setNow(new Date("2026-11-22T17:00:00Z"));
+    await t.services.plan.buildNextWeek();
+    expect(t.stores.fitnessEstimate.list().at(-1)).toMatchObject({ vdot: 40.2, provisional: false });
+    const next = t.services.plan.coachState().sessions.filter((s) => s.start >= "2026-11-23");
+    expect(next.some((s) => s.type === "TEST")).toBe(false);
+    // Two points away, the level waits for her answer to the proposal (F10, RC11).
+    t.stores.fitnessEstimate.put({ ...provisional, id: "2026-11-22", date: "2026-11-22" });
+    t.stores.activity.put(race("race", 42));
+    await t.services.plan.buildNextWeek();
+    expect(t.stores.fitnessEstimate.list().at(-1)).toMatchObject({ vdot: 40, provisional: true });
+  });
+
+  it("P-45: a run synced as planned rebuilds next week silently; Monday builds the week after without a word", async () => {
+    const { t, next, thisWeek } = await planned();
+    const today = thisWeek().find((s) => s.status === "planned");
+    if (!today) throw new Error("no run left this week");
+    const response = t.services.plan.adaptToRun({
+      id: "garmin:1",
+      start: today.start,
+      durMin: today.durMin,
+      distM: (today.durMin * 60_000) / P40.E,
+    });
+    expect(response.warnings).toEqual([]);
+    expect(next().length).toBeGreaterThan(0);
+
+    const ready = vi.spyOn(t.services.notifications, "weekReady");
+    t.setNow(new Date("2026-11-22T23:05:00Z"));
+    expect(t.services.plan.buildWeekAfter().change?.summary).toBe("Semaine suivante préparée");
+    expect(t.services.plan.coachState().sessions.filter((s) => s.start >= "2026-11-30").length).toBeGreaterThan(0);
+    expect(ready).not.toHaveBeenCalled();
+    expect(t.services.plan.buildWeekAfter().change).toBeNull();
   });
 });
 
@@ -1047,7 +1139,7 @@ describe("coach adapter: what she actually ran (M10)", () => {
       distM: (45 * 60_000) / P40.E,
       sessionId: "footing",
     };
-    expect(t.services.plan.adaptToRun(run)).toBeNull();
+    expect(t.services.plan.adaptToRun(run)?.change).toBeNull();
     expect(t.stores.plannedSession.get("seuil")?.start).toBe("2026-11-18T18:00");
   });
 
@@ -1109,15 +1201,6 @@ describe("watch latency", () => {
     await vi.waitFor(() => expect(bridge.createWorkout).toHaveBeenCalledTimes(1));
     expect(t.stores.watchSync.get("long")?.hash).toBe(long && workoutHash(long));
     expect(t.services.plan.repairPaceRanges().change).toBeNull();
-  });
-
-  it("leaves the watch alone for a change beyond the next 7 days", async () => {
-    const bridge = fakeBridge();
-    const t = await ready({ bridge, onboarded: true });
-    t.stores.plannedSession.put(built("far", "E", "2026-11-28T18:00"));
-    await t.call("POST", "/api/sessions/far/move", { start: "2026-11-29T09:00" });
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(bridge.createWorkout).not.toHaveBeenCalled();
   });
 });
 

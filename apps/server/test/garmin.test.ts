@@ -583,10 +583,10 @@ describe("before onboarding", () => {
 });
 
 describe("watch sync", () => {
-  it("creates a workout for each planned session of the next 7 days and shows it on the watch", async () => {
+  it("creates a workout for each planned session of the next 14 days and shows it on the watch (P27)", async () => {
     const t = garminSetup();
     t.stores.plannedSession.put(session("tue", "2026-11-17T18:00"));
-    t.stores.plannedSession.put(session("far", "2026-11-23T18:00"));
+    t.stores.plannedSession.put(session("far", "2026-11-30T18:00"));
     t.stores.plannedSession.put(session("done", "2026-11-16T07:00", { status: "done" }));
     t.bridge.createWorkout.mockResolvedValue({ workoutId: 501 });
     await t.login();
@@ -708,9 +708,9 @@ describe("watch sync", () => {
     expect(t.stores.watchSync.get("tue")).toEqual({ id: "tue", status: "failed", hash: expect.any(String) });
   });
 
-  it("removes the workout of a session deleted, cancelled, moved past the 7 days or done another day", async () => {
+  it("removes the workout of a session deleted, cancelled, moved past the 14 days or done another day", async () => {
     const t = garminSetup();
-    const far = session("far", "2026-11-25T18:00");
+    const far = session("far", "2026-12-02T18:00");
     const done = session("done", "2026-11-15T18:00", { status: "done" });
     // EV35: Tuesday's session run on Sunday would wait on the watch as still to do.
     const early = session("early", "2026-11-15T11:06", { status: "done", manual: true });

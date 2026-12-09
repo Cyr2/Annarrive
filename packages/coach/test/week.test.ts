@@ -13,7 +13,7 @@ import {
   slotOf,
   validateWeek,
 } from "../src/index.ts";
-import { block, easy, hard, LEGS, MONDAY, SETTINGS, state } from "./fixtures.ts";
+import { block, easy, hard, LEGS, long, MONDAY, SETTINGS, state } from "./fixtures.ts";
 
 const runs = (weeks: number, perWeek: number, durMin: number, lastMonday = addDays(MONDAY, -7)): Activity[] =>
   [...Array(weeks * perWeek).keys()].map((i) => ({
@@ -482,5 +482,36 @@ describe("race week (P24, H12)", () => {
     const r = moveSession(state([race, q], []), "q", slotAt(q, friday), `${MONDAY}T08:00`);
     expect(r.state.sessions.find((s) => s.id === "q")).toMatchObject({ type: "E", start: friday, manual: true });
     expect(r.warnings.map((x) => x.ruleId)).toEqual(["H12"]);
+  });
+});
+
+describe("planWeek a week ahead (P27)", () => {
+  // The week before MONDAY: 8 weeks of 4 runs of 30 min, then a week whose Wednesday, Friday and Sunday are still ahead.
+  const last = addDays(MONDAY, -7);
+  const history = runs(8, 4, 30);
+  const ahead = [easy("w", `${addDays(last, 2)}T08:00`, 30), easy("f", `${addDays(last, 4)}T08:00`, 30)];
+  const sunday = long("s", `${addDays(last, 6)}T08:00`, 60);
+  const planStart = addDays(MONDAY, -35);
+  const total = (r: WeekRequest) => planWeek(r).sessions.reduce((sum, s) => sum + s.durMin, 0);
+
+  it("P-44: built on Wednesday, reads the runs still planned as the Sunday build reads them once run", () => {
+    const wednesday = `${addDays(last, 2)}T07:00`;
+    const done = [...ahead, sunday];
+    const ran = history.filter((a) => a.start < wednesday);
+    const asRun = done.map((s) => ({ id: s.id, start: s.start, durMin: s.durMin, distM: s.durMin * 160 }));
+    const onSunday = request({
+      planStart,
+      history: [...ran, ...asRun],
+      prev: done.map((s) => ({ ...s, status: "done" })),
+    });
+    const midWeek = request({ planStart, now: wednesday, history: ran, prev: done });
+    expect(planWeek(midWeek).sessions.map((s) => [s.type, s.durMin])).toEqual(
+      planWeek(onSunday).sessions.map((s) => [s.type, s.durMin]),
+    );
+    // Without them, the week would read as 30 min run and be sized down.
+    expect(total({ ...midWeek, prev: [] })).toBeLessThan(total(midWeek));
+    // A run missed before now counts for nothing.
+    const missed = request({ planStart, now: `${addDays(last, 2)}T09:00`, history: ran, prev: done });
+    expect(total(missed)).toBeLessThan(total(midWeek));
   });
 });
