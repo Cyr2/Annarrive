@@ -175,7 +175,9 @@ function qualities(phase: Phase, distM: GoalDistance, weekIdx: number, deload: b
 
 /**
  * P11 to P13. In base, Q become E + strides and E + sprints on the flat, and a fartlek closes the phase. After the
- * base, one E a week keeps its strides (Daniels, Pfitzinger, Runna: strides all year).
+ * base, one E a week keeps its strides (Daniels, Pfitzinger, Runna: strides all year). With 3 runs a week, only one
+ * session has fast parts: one quality, one easy run, one long run (Daniels' 3-run weeks, Runna); two of three
+ * ending in accelerations read as too much fast work (Anna, 09/12/2026).
  */
 export function weekTemplate(
   phase: Phase,
@@ -187,11 +189,11 @@ export function weekTemplate(
 ): TemplateSlot[] {
   if (phase === "base") {
     const first: TemplateSlot = lastOfPhase ? "FARTLEK" : runsPerWeek === 3 ? "E+sprints" : "E+strides";
-    if (runsPerWeek === 3) return [first, "E+strides", "L"];
+    if (runsPerWeek === 3) return [first, "E", "L"];
     return runsPerWeek === 4 ? [first, "E", "E+sprints", "L"] : [first, "E", "E+sprints", "RECUP", "L"];
   }
   const [q1, q2] = qualities(phase, distM, weekIdx, deload);
-  if (runsPerWeek === 3) return [q1, "E+strides", "L"];
+  if (runsPerWeek === 3) return [q1, "E", "L"];
   return runsPerWeek === 4 ? [q1, "E+strides", q2, "L"] : [q1, "E+strides", q2, "RECUP", "L"];
 }
 
@@ -477,7 +479,7 @@ function easyFor(
   },
   id: string,
 ): Session {
-  // The strides (6 × 20 s) fit inside the run's share of the week, under the catalogue's 75 min.
+  // The strides (6 × 20 s, jogged between) fit inside the run's share of the week, under the catalogue's 75 min.
   const ctx = {
     ...c,
     durMin: slot === "RECUP" ? c.recup : slot === "E+strides" ? Math.min(c.eMin, MAX_E) - STRIDES_MIN : c.eMin,

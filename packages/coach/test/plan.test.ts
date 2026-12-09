@@ -131,15 +131,20 @@ describe("weekTemplate (P11 to P13)", () => {
     expect(t).toEqual(["E+strides", "E", "E+sprints", "L"]);
   });
 
+  it("keeps one session with fast parts in a 3-run week, base or not (P-14b)", () => {
+    expect(weekTemplate("base", 3, 21097.5, 0)).toEqual(["E+sprints", "E", "L"]);
+    expect(weekTemplate("dev", 3, 21097.5, 0)).toEqual(["I", "E", "L"]);
+  });
+
   it("closes the base with a fartlek, alternates I with T then CRUISE in development, strides in one E (P-34)", () => {
-    expect(weekTemplate("base", 3, 10000, 4, true)).toEqual(["FARTLEK", "E+strides", "L"]);
+    expect(weekTemplate("base", 3, 10000, 4, true)).toEqual(["FARTLEK", "E", "L"]);
     expect(weekTemplate("base", 5, 10000, 0)).toEqual(["E+strides", "E", "E+sprints", "RECUP", "L"]);
     expect(weekTemplate("dev", 4, 21097.5, 0)).toEqual(["I", "E+strides", "T", "L"]);
     expect(weekTemplate("dev", 5, 21097.5, 1)).toEqual(["CRUISE", "E+strides", "I", "RECUP", "L"]);
   });
 
   it("puts the specific quality first in the specific phase, a short I in the half's deload (P-35)", () => {
-    expect(weekTemplate("spe", 3, 21097.5, 0)).toEqual(["SPE", "E+strides", "L"]);
+    expect(weekTemplate("spe", 3, 21097.5, 0)).toEqual(["SPE", "E", "L"]);
     expect(weekTemplate("spe", 4, 21097.5, 0)).toEqual(["SPE", "E+strides", "T", "L"]);
     expect(weekTemplate("spe", 4, 21097.5, 1)).toEqual(["SPE", "E+strides", "CRUISE", "L"]);
     expect(weekTemplate("spe", 4, 21097.5, 3, false, true)).toEqual(["SPE", "E+strides", "I", "L"]);

@@ -30,7 +30,8 @@ function toGarminStep(step: Step): WorkoutStep {
   // Distance wins when both are given: the watch then ends the step at the right place.
   if (!step.distM && !step.durMin) throw new Error("Étape sans durée ni distance : la montre ne saurait pas la finir");
   const end = step.distM ? { distanceM: step.distM } : { durationS: Math.round((step.durMin ?? 0) * 60) };
-  const pace = step.target.paceSKm;
+  // A GPS cannot read a pace over 10 or 20 s: these steps go without a target (C4).
+  const pace = step.kind === "strides" ? undefined : step.target.paceSKm;
   if (!pace) return { kind: garminKinds[step.kind], ...end };
   const [a, b] = pace;
   const w = zoneHalfWidth(step);
