@@ -66,6 +66,8 @@ export const workoutRepeatSchema = z.object({
   kind: z.literal("repeat"),
   iterations: z.number().int().min(1).max(99),
   steps: z.array(workoutStepSchema).min(1),
+  /** The plan stores n - 1 recoveries for n fractions: the watch skips the last one, as Garmin Connect offers. */
+  skipLastRest: z.boolean().optional(),
 });
 
 export const workoutRequestSchema = z.object({
