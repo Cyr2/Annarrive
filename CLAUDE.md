@@ -1,6 +1,6 @@
 # Annarrivé : instructions du projet
 
-Coach de course à pied en PWA pour Anna (iPhone, Garmin vivoactive 4). L'app place ses séances autour de ses cours, les envoie sur sa montre et s'adapte à elle. Interface en français.
+Coach de course à pied en PWA pour Anna (iPhone, Garmin vivoactive 5). L'app place ses séances autour de ses cours, les envoie sur sa montre et s'adapte à elle. Interface en français.
 
 ## À lire avant de coder
 
