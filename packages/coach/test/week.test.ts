@@ -137,13 +137,13 @@ describe("planWeek (cycle 0.1 buildWeek)", () => {
   it("keeps one footing with sprints when the one she ran is kept in a rebuilt week (EV-33, P12)", () => {
     // Parcours F6: Monday's sprints, run, then 5 runs and back to 4 on Tuesday: Wednesday had sprints too.
     const kinds = (s: { steps: { kind: string }[] }) => s.steps.map((st) => st.kind).join();
-    const sprintRun = planWeek(request()).sessions.find((s) => kinds(s).includes("recover"));
+    const sprintRun = planWeek(request()).sessions.find((s) => kinds(s).startsWith("warmup"));
     if (!sprintRun) throw new Error("a footing with sprints expected (P-14)");
     const done = { ...sprintRun, start: `${MONDAY}T07:00`, status: "done" as const };
     const now = `${addDays(MONDAY, 1)}T08:00`;
     const { sessions } = planWeek(request({ now, planStart: addDays(MONDAY, -21), kept: [done] }));
-    expect(sessions.filter((s) => kinds(s).includes("recover"))).toHaveLength(1);
-    expect(sessions.some((s) => kinds(s) === "work,strides")).toBe(true);
+    expect(sessions.filter((s) => kinds(s).startsWith("warmup"))).toHaveLength(1);
+    expect(sessions.some((s) => kinds(s) === "work,strides,recover")).toBe(true);
   });
 
   it("builds a week during a cold already shortened, and one after it without Q for 3 days (EV-10, EV-31)", () => {

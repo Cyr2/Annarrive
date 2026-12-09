@@ -114,7 +114,11 @@ describe("buildSession (C1)", () => {
   });
 
   it("adds strides to an E on request", () => {
-    expect(buildSession("E", { ...ctx, strides: true }).steps.at(-1)).toMatchObject({ kind: "strides", reps: 6 });
+    const steps = buildSession("E", { ...ctx, strides: true }).steps.slice(-2);
+    expect(steps).toMatchObject([
+      { kind: "strides", reps: 6, durMin: 1 / 3 },
+      { kind: "recover", reps: 5, durMin: 1, zone: "E" },
+    ]);
   });
 
   it("puts a race-pace block in the long run every other specific week (semi, marathon)", () => {

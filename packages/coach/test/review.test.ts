@@ -171,15 +171,15 @@ describe("après la course : les semaines faciles selon la distance (MA6)", () =
 
   it("gives one week at 75 % after a 10 km, with strides (MA-5)", () => {
     const w = postRaceWeek(180, P40, 10000, 1);
-    // The strides come on top of the footing (+2 min), as in every footing with strides.
-    expect(minutes(w)).toEqual([47, 45, 45]);
+    // The strides come on top of the footing (+7 min), as in every footing with strides.
+    expect(minutes(w)).toEqual([52, 45, 45]);
     expect(w.every((s) => s.type === "E")).toBe(true);
     expect(strides(w)).toBe(1);
   });
 
   it("gives two weeks at 50 % then 75 % after a half, strides in the second only (MA-8)", () => {
     expect(minutes(postRaceWeek(180, P40, 21097.5, 1))).toEqual([30, 30, 30]);
-    expect(minutes(postRaceWeek(180, P40, 21097.5, 2))).toEqual([47, 45, 45]);
+    expect(minutes(postRaceWeek(180, P40, 21097.5, 2))).toEqual([52, 45, 45]);
     expect(strides(postRaceWeek(180, P40, 21097.5, 1))).toBe(0);
     expect(strides(postRaceWeek(180, P40, 21097.5, 2))).toBe(1);
   });
@@ -187,7 +187,7 @@ describe("après la course : les semaines faciles selon la distance (MA6)", () =
   it("gives three weeks after a marathon, two runs the first, strides in the third (MA-11)", () => {
     expect(minutes(postRaceWeek(240, P40, 42195, 1))).toEqual([42, 42]);
     expect(minutes(postRaceWeek(240, P40, 42195, 2))).toEqual([48, 48, 48]);
-    expect(minutes(postRaceWeek(240, P40, 42195, 3))).toEqual([66, 64, 64]);
+    expect(minutes(postRaceWeek(240, P40, 42195, 3))).toEqual([71, 64, 64]);
     expect([1, 2, 3].map((k) => strides(postRaceWeek(240, P40, 42195, k)))).toEqual([0, 0, 1]);
   });
 

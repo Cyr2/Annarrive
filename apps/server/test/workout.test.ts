@@ -5,7 +5,7 @@ import { toWorkoutRequest, WATCH_GIVE_UP_MS, watchLink, watchStatus, workoutHash
 import { session } from "./helpers.ts";
 
 describe("toWorkoutRequest", () => {
-  it("sends a pace target on every step of every session the coach builds, sprints included (C5)", () => {
+  it("sends a pace target on every step of every session the coach builds, except the 10 and 20 s strides (C4, C5)", () => {
     const paces = coach.paces(38.5);
     const ctx = { weeklyMin: 200, paces, phase: "dev" as const, progressionStep: 0, distM: 21097.5, strides: true };
     for (const type of ["E", "L", "T", "CRUISE", "I", "R", "SPE", "FARTLEK", "TEST", "RACE"] as const) {
@@ -14,7 +14,10 @@ describe("toWorkoutRequest", () => {
       if (type === "E") built.steps.push(...sprints.steps);
       const request = toWorkoutRequest(session("x", "2026-11-18T18:00", { type, steps: built.steps }));
       const leaves = request.steps.flatMap((s) => (s.kind === "repeat" ? s.steps : [s]));
-      for (const step of leaves) expect(step, type).toHaveProperty("pace");
+      for (const step of leaves) {
+        const isStride = (step.durationS ?? 99) <= 20;
+        expect("pace" in step, type).toBe(!isStride);
+      }
     }
   });
 
@@ -74,7 +77,7 @@ describe("toWorkoutRequest", () => {
     expect(workoutRequestSchema.safeParse(request).success).toBe(true);
   });
 
-  it("ends a step at its distance when it has one, and repeats strides without a recovery", () => {
+  it("ends a step at its distance when it has one, and sends strides as an open repeat without a pace target", () => {
     const request = toWorkoutRequest(
       session("r", "2026-11-19T07:30", {
         type: "R",

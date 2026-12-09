@@ -806,6 +806,9 @@ const regularBefore = (r: RunLog): boolean =>
 const withStrides = (s: Session): boolean =>
   s.type === "E" && s.steps.some((st) => st.kind === "work") && s.steps.some((st) => st.kind === "strides");
 
+/** P12: strides each week from development on, but 3 runs a week keep one session with fast parts (P13). */
+const stridesDue = (w: WeekLog): boolean => /^(dev|spe)/.test(w.phase) && runs(w).length >= 4;
+
 /** Daniels' doses: threshold at most 10 % of the week, I at least 12 min; P9: a deload's race pace a reminder. */
 function doses(j: Judge, r: RunLog, w: WeekLog, uncapped: boolean): void {
   const p = daniels(w.vdotStart);
@@ -883,7 +886,7 @@ function content(r: RunLog): Criterion {
         severity: "majeure",
       }));
     doses(j, r, w, uncapped);
-    if (/^(dev|spe)/.test(w.phase))
+    if (stridesDue(w))
       j.check(runs(w).some(withStrides), () => ({
         week: w.week,
         rule: "P12",

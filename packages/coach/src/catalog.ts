@@ -145,12 +145,21 @@ function easyRun(type: "E" | "RECUP" | "L", durMin: number, c: BuildCtx): Step[]
   if (c.sprints) return sprints(durMin, c);
   const work = step("work", Math.floor(durMin), "E", c.paces, RPE[type]);
   const steps = [type === "RECUP" ? recovery(work) : work];
-  if (c.strides) steps.push(step("strides", STRIDES_MIN / 6, "R", c.paces, 3, { reps: 6 }));
+  if (c.strides) {
+    steps.push(
+      step("strides", STRIDE_MIN, "R", c.paces, 3, { reps: STRIDES_REPS }),
+      step("recover", STRIDE_BACK_MIN, "E", c.paces, 1, { reps: STRIDES_REPS - 1 }),
+    );
+  }
   return steps;
 }
 
-/** 6 strides of 20 s at the end of a footing. */
-export const STRIDES_MIN = 2;
+/** 6 strides of 20 s, a 1 min jog between them (Daniels: relaxed, never a sprint without a rest), at the end of a footing. */
+const STRIDE_MIN = 20 / 60;
+const STRIDE_BACK_MIN = 1;
+const STRIDES_REPS = 6;
+/** What they take: 6 × 20 s + 5 × 1 min, whole minutes (C1). */
+export const STRIDES_MIN = 7;
 
 /** P12: the fast finish of a development long run, at marathon pace (McMillan: 10 to 15 min; Runna: progression). */
 const FINISH_MIN = 10;
