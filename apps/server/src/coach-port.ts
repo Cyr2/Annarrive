@@ -42,6 +42,8 @@ export type CoachState = {
   activities: Activity[];
   /** Latest estimate, null until the first one. */
   fitness: FitnessEstimate | null;
+  /** Her stored levels, oldest first: the waits of M8 and P26 run from the last change of a point (RC23). */
+  levels?: { date: string; vdot: number }[];
   /**
    * Feel answers of the last two weeks, with the RPE the session aimed for (SG4), and what she ran when a run was
    * synced: its RPE as done and her speed over the target (`readFeel`).

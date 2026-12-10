@@ -8,6 +8,7 @@ import {
   evaluateKeySessions,
   evaluateRace,
   evaluateTrends,
+  levelSince,
   paces,
   predictTime,
   proposeMeasured,
@@ -107,6 +108,24 @@ describe("evaluateKeySessions (RC3, RC4, RC8)", () => {
     expect(evaluateKeySessions([easyKey(20, [1.03])], 40, thirtyDaysAgo, [], NOW)).toBeNull();
     const twentyDays = addDays("2026-11-23", -20);
     expect(evaluateKeySessions([easyKey(17, [1.02]), easyKey(20, [1.02])], 40, twentyDays, [], NOW)).toBeNull();
+  });
+
+  it("waits from the last change of a point, the evidence from the last change (RC23, RC-39)", () => {
+    const levels = [
+      { date: "2026-09-01", vdot: 40 },
+      { date: "2026-11-03", vdot: 40.6 },
+    ];
+    expect(levelSince(levels)).toBe("2026-09-01");
+    expect(levelSince([...levels, { date: "2026-11-10", vdot: 41.1 }])).toBe("2026-11-10");
+    expect(levelSince([])).toBeUndefined();
+    // A re-read 0.6 higher 20 days ago: RC3 still waits from September, on the sessions run since the re-read.
+    const keys = [easyKey(17, [1.03]), easyKey(20, [1.03])];
+    const since = levelSince(levels);
+    expect(evaluateKeySessions(keys, 40.6, "2026-11-03", [], NOW)).toBeNull();
+    expect(evaluateKeySessions(keys, 40.6, "2026-11-03", [], NOW, undefined, undefined, since)).toMatchObject({
+      ruleId: "RC3",
+    });
+    expect(evaluateKeySessions(keys, 40.6, "2026-11-18", [], NOW, undefined, undefined, since)).toBeNull();
   });
 
   it("caps a clear proof at one point and waits 14 days for it (RC-13)", () => {

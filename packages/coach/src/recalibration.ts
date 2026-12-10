@@ -98,6 +98,10 @@ const refusedRecently = (history: PastProposal[], up: boolean, now: string): boo
     (h) => h.decision === "refused" && h.proposal.to > h.proposal.from === up && daysBetween(h.on, now) < PROPOSAL_DAYS,
   );
 
+/** Days since a change; never changed counts as long ago. */
+const daysSince = (day: string | undefined, now: string): number =>
+  day === undefined ? Number.POSITIVE_INFINITY : daysBetween(day, now);
+
 /** RC8: one proposal per rule per 14 days, accepted or refused, so the same evidence never ratchets. */
 const proposedRecently = (history: PastProposal[], ruleId: string, now: string): boolean =>
   history.some((h) => h.proposal.ruleId === ruleId && daysBetween(h.on, now) < PROPOSAL_DAYS);
@@ -249,6 +253,7 @@ export function evaluateKeySessions(
   now: string,
   hrMax?: number,
   lthr?: number,
+  since = lastChange,
 ): Proposal | null {
   // RC21: a run set aside (a cause she gave) is read by no rule, up or down.
   const read = done.filter((k) => !k.externalFactor);
@@ -257,7 +262,8 @@ export function evaluateKeySessions(
     .filter((k) => lastChange === undefined || dateOf(k.activity.start) > lastChange)
     .sort((a, b) => a.activity.start.localeCompare(b.activity.start));
   const evidence = (ks: KeySession[]): string[] => ks.map((k) => k.activity.id);
-  const days = lastChange === undefined ? Number.POSITIVE_INFINITY : daysBetween(lastChange, now);
+  // RC23: the waits run from the last change of a point or more (`since`), the evidence from the last change.
+  const days = daysSince(since, now);
   const up = keys.filter(
     (k) => (ratio(k) ?? 0) >= UP_RATIO && (k.hrDelta ?? 0) <= 3 && k.activity.feel !== "hard" && supported(k),
   );
@@ -280,7 +286,7 @@ export function evaluateKeySessions(
     (hrMax === undefined ? null : byHeart("RC16", easyRise(read, current, lastChange, hrMax)));
   if (rise) return rise;
   // RC20: never against the last change within 14 days of it, so stable data never makes a yo-yo.
-  if (days < REVERSE_DAYS) return null;
+  if (daysSince(lastChange, now) < REVERSE_DAYS) return null;
   return easing({
     read,
     keys,
@@ -324,6 +330,18 @@ function easing(e: Easing): Proposal | null {
   if (e.above) return down("RC19", current - 1, e.above);
   const heavy = e.hrMax === undefined ? null : easyDrop(e.read, current, e.lastChange, e.hrMax);
   return heavy && heavy.to <= current - HR_RISE_MIN ? down("RC18", heavy.to, heavy.evidence) : null;
+}
+
+/**
+ * RC23: a level change under a point (an F10 re-read, a small RC3) moves her T pace by 6 s/km at most, about the
+ * watch's ±5 s/km zone (C4): it does not restart the waits of M8 (RC3's 28 days) nor P26's 6 weeks. Returns the day of the last change of a
+ * point or more from the first level, oldest first; the first level's day when none.
+ */
+const RESET_POINTS = 1;
+export function levelSince(levels: { date: string; vdot: number }[]): string | undefined {
+  let base = levels[0];
+  for (const l of levels) if (base && Math.abs(l.vdot - base.vdot) >= RESET_POINTS) base = l;
+  return base?.date;
 }
 
 /** RC20: a reading against the last change waits 14 days after it (no up then down on the same evidence). */
