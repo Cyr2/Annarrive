@@ -877,6 +877,34 @@ function doses(j: Judge, r: RunLog, w: WeekLog, uncapped: boolean): void {
  * Daniels, Pfitzinger, Runna; no three identical load weeks: Runna, Nike), P26 (a test at most every 6 weeks, never
  * her first hard run, never next to another Q in a deload: Daniels, Runna).
  */
+/** P12 (variety): three load weeks in a row never repeat the same quality sessions. */
+function variety(j: ReturnType<typeof judge>, three: RunLog["weeks"]): void {
+  const [a, b, w] = three;
+  if (!a || !b || !w || !three.every(isLoad) || shape(w) === "") return;
+  j.check(!(shape(a) === shape(b) && shape(b) === shape(w)), () => ({
+    week: w.week,
+    rule: "P12 (variété)",
+    detail: "trois semaines de charge avec les mêmes séances de qualité",
+    severity: "mineure",
+  }));
+}
+
+/** P12 / P16: a threshold run keeps its floor when another quality or race-pace block could be cut first. */
+function thresholdFloor(j: ReturnType<typeof judge>, w: RunLog["weeks"][number]): void {
+  const others = (x: Session): boolean =>
+    runs(w).some((o) => o !== x && (QUALITY.includes(o.type) || o.steps.some((st) => st.zone === "race")));
+  for (const s of runs(w).filter((x) => (x.type === "T" || x.type === "CRUISE") && others(x))) {
+    // Cruise fractions that do not divide a floor under 20 round down, to 15 at least (P12).
+    const least = s.type === "CRUISE" && tFloor(w) < 20 ? 15 : tFloor(w);
+    j.check(workAt(s, "T") >= least - 0.5, () => ({
+      week: w.week,
+      rule: "P12 / P16",
+      detail: `${s.type} de ${r0(workAt(s, "T"))} min au seuil (au moins ${least})`,
+      severity: "majeure",
+    }));
+  }
+}
+
 function content(r: RunLog): Criterion {
   const j = judge();
   const weeks = r.weeks.filter((w) => !afterRace(r, w) && !isRaceWeek(r, w));
@@ -892,21 +920,7 @@ function content(r: RunLog): Criterion {
     // P16 keeps the floor; a G2 to G4 cap (a week she did not fully run) may still shorten a Q (trimTo).
     const prev = weeks[i - 1];
     const uncapped = prev !== undefined && done(prev) >= 0.9 * minutes(runs(prev));
-    // With no other quality or race-pace block to cut first, P16 lets the threshold give.
-    const others = (x: Session): boolean =>
-      runs(w).some((o) => o !== x && (QUALITY.includes(o.type) || o.steps.some((st) => st.zone === "race")));
-    for (const s of runs(w).filter(
-      (x) => uncapped && isLoad(w) && (x.type === "T" || x.type === "CRUISE") && others(x),
-    )) {
-      // Cruise fractions that do not divide a floor under 20 round down, to 15 at least (P12).
-      const least = s.type === "CRUISE" && tFloor(w) < 20 ? 15 : tFloor(w);
-      j.check(workAt(s, "T") >= least - 0.5, () => ({
-        week: w.week,
-        rule: "P12 / P16",
-        detail: `${s.type} de ${r0(workAt(s, "T"))} min au seuil (au moins ${least})`,
-        severity: "majeure",
-      }));
-    }
+    if (uncapped && isLoad(w)) thresholdFloor(j, w);
     doses(j, r, w, uncapped);
     if (stridesDue(w))
       j.check(runs(w).some(withStrides), () => ({
@@ -929,14 +943,7 @@ function content(r: RunLog): Criterion {
         weeks.slice(0, i).some((x) => runs(x).some(hardQ)),
         () => ({ week: w.week, rule: "P26", detail: "test comme première séance dure", severity: "majeure" }),
       );
-    const [a, b] = [weeks[i - 2], weeks[i - 1]];
-    if (a && b && [a, b, w].every(isLoad) && shape(w) !== "")
-      j.check(!(shape(a) === shape(b) && shape(b) === shape(w)), () => ({
-        week: w.week,
-        rule: "P12 (variété)",
-        detail: "trois semaines de charge avec les mêmes séances de qualité",
-        severity: "mineure",
-      }));
+    variety(j, weeks.slice(Math.max(0, i - 2), i + 1));
   });
   const tests = weeks.filter((w) => runs(w).some((s) => s.type === "TEST")).length;
   if (r.initial.status !== "provisional")
