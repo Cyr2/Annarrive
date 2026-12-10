@@ -77,7 +77,13 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install WebKit (Safari on iPhone)
-        run: pnpm --filter @annarrive/e2e exec playwright install --with-deps webkit
+        # The Ubuntu mirror fails apt now and then (exit 100): three tries before failing the shard.
+        run: |
+          for try in 1 2 3; do
+            pnpm --filter @annarrive/e2e exec playwright install --with-deps webkit && exit 0
+            sleep 20
+          done
+          exit 1
       - name: Playwright (iPhone 15, WebKit)
         run: pnpm --filter @annarrive/e2e e2e --shard=${{ matrix.shard }}/4
       - name: Traces of the failed tests
