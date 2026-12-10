@@ -199,7 +199,7 @@ describe("add", () => {
   it("builds revisions and busy slots", () => {
     const form = { title: " ", date: MONDAY, start: "14:00", end: "16:00", minutes: 90, repeat: "weekly" as const };
     expect(revisionEvent(form)).toMatchObject({ end: "15:30", repeat: "weekly" });
-    expect(busyEvent(form).title).toBe("Occupée");
+    expect(busyEvent(form)).toMatchObject({ title: "Occupée", repeat: "weekly" });
     expect(isValidSpan("14:00", "9:00")).toBe(false);
     expect(isValidSpan("9:00", "14:00")).toBe(true);
     const draft = { title: "", date: MONDAY, start: "14:00", end: "9:00", minutes: 60, repeat: "never" as const };

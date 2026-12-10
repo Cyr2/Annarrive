@@ -6,7 +6,7 @@ const MAX_HOURS = 8;
 
 type Props = { kind: "revision" | "busy"; form: Form; today: string; onChange: (patch: Partial<Form>) => void };
 
-/** Révision (day, time, length on the native wheel, repeat) or Occupée (optional title, day, start and end). */
+/** Révision (day, time, length on the native wheel) or Occupée (optional title, day, start and end), both with a repeat: a club every Tuesday is an Occupée. */
 export function EventForm({ kind, form, today, onChange: set }: Props) {
   return (
     <>
@@ -36,9 +36,7 @@ export function EventForm({ kind, form, today, onChange: set }: Props) {
             onChange={(minutes) => set({ minutes })}
           />
         )}
-        {kind === "revision" && (
-          <RowSelect label="Répéter" value={form.repeat} options={REPEATS} onChange={(repeat) => set({ repeat })} />
-        )}
+        <RowSelect label="Répéter" value={form.repeat} options={REPEATS} onChange={(repeat) => set({ repeat })} />
       </Group>
       <p className="t-cap m-0 px-4">
         {kind === "busy"
