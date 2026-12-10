@@ -90,7 +90,10 @@ const STYLE: [RegExp, string][] = [
   [/\d:\d\d\s*(min)?\s*\/\s*km|\d['’]\d\d\/km|min\s*\/\s*km|\d+\s*s\s*\/\s*km/, "allure mal notée (« 5'18 /km »)"],
   [/\d['’]\d\d\s*(\/km\s*)?(-|à)\s*\d['’]\d\d/, "fourchette d'allure au lieu d'une cible"],
   [/\b\d{1,2}:\d\d\b|\b\d{1,2} h 00\b/, "heure mal notée (« 18 h 30 », « 7 h »)"],
-  [/tu (aurais|n'aurais pas) dû|c'est dommage|tu as (raté|manqué)|rattrap(er|ons)/i, "culpabilisation"],
+  [
+    /tu (aurais|n'aurais pas) dû|c'est dommage|tu as (raté|manqué)|(?<!pas à l[ea] |pas besoin de l[ea] )rattrap(er|ons)/i,
+    "culpabilisation",
+  ],
   [/\benrichie?s?\b/i, "mot hors sujet (« Je te note enrichie »)"],
   [/VO2 ?max|\bVMA\b|\bRPE\b|\bzone [1-5]\b|lactique|endurance fondamentale|séance de qualité/i, "jargon"],
 ];
@@ -101,7 +104,9 @@ function matches(call: { name: string; input: unknown }, matcher: CallMatcher): 
   const input = typeof call.input === "object" && call.input !== null ? call.input : {};
   return Object.entries(matcher.input ?? {}).every(([key, expected]) => {
     const actual: unknown = Object.entries(input).find(([k]) => k === key)?.[1];
-    return Array.isArray(expected) ? expected.includes(actual) : actual === expected;
+    // An array lists the accepted values; an array value itself (days) is compared as a whole.
+    const same = (x: unknown) => JSON.stringify(x) === JSON.stringify(actual);
+    return same(expected) || (Array.isArray(expected) && expected.some(same));
   });
 }
 
