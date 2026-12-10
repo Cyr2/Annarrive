@@ -468,6 +468,14 @@ describe("buildWeek", () => {
       expect(longOf(buildWeek(spe, { ...ctx90, distM: 10000, longest30dMin: 66 }))).toBeCloseTo(share, 0);
     });
 
+    it("caps a test week's footing at 3/4 of the final long run, not of its share (P15, P-47)", () => {
+      // Anna's S15: a test, a footing, a long run grown to 90 min; the footing kept 54 (3/4 of 72), 161 min for 181.
+      const s = buildWeek({ ...spe, template: ["TEST", "E", "L"] }, { ...semi, longest30dMin: 82 });
+      expect(longOf(s)).toBe(90);
+      expect(total(s)).toBeCloseTo(spe.volumeMin, 0);
+      expect(s.find((x) => x.type === "E")?.durMin).toBeLessThanOrEqual(0.75 * 90);
+    });
+
     it("keeps a marathon's longer long run, the one she already runs", () => {
       expect(longOf(buildWeek({ ...spe, volumeMin: 250 }, { ...semi, distM: 42195, longest30dMin: 120 }))).toBe(120);
     });

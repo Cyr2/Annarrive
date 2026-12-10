@@ -10,6 +10,7 @@ import {
   generatePlan,
   type Plan,
   type PlanWeek,
+  specificLongMin,
   startingVolume,
   type TemplateSlot,
   taperShares,
@@ -198,8 +199,8 @@ function adjusted(w: PlanWeek, r: Omit<WeekRequest, "kept">): PlanWeek {
   return testWeek ? withTest(tired) : tired;
 }
 
-/** `keepLongMin`: P14's floor of a load week, which G2 keeps (G2b). */
-type Content = WeekPlan & { phase: Phase; keepLongMin?: number };
+/** `keepLongMin`: P14's floor of a load week, which G2 keeps; `specificLong`: P14's specific long run, cut last (G2b). */
+type Content = WeekPlan & { phase: Phase; keepLongMin?: number; specificLong?: number };
 
 /** What shapes a week before its sessions are sized: a post-race week, a plan week (M2) or maintenance (M9). */
 export type WeekFrame =
@@ -260,7 +261,8 @@ function content(r: WeekRequest, p: Paces): Content {
     // Only a regular runner (P6) keeps it: a beginner's chronic load would ratchet up with it.
     const load = regular && !f.week.deload && f.phase !== "taper" && long && Number.isFinite(f.ctx.longest30dMin);
     const keepLongMin = load ? Math.min(f.ctx.longest30dMin, long.durMin) : 0;
-    return { sessions, warnings: f.warnings, phase: f.phase, keepLongMin };
+    const specificLong = Math.min(specificLongMin(f.week, f.ctx), long?.durMin ?? 0);
+    return { sessions, warnings: f.warnings, phase: f.phase, keepLongMin, specificLong };
   }
   return { sessions: maintenanceWeek(f.history8w, r.settings, f.weekIdx, { paces: p }), warnings: [], phase: f.phase };
 }
@@ -412,7 +414,7 @@ function restAfterRace(r: WeekRequest): CalEvent[] {
 }
 
 /** G1 and G2 to G4 on the new sessions against the weeks actually run, then P16 on what is left. */
-function capped(sessions: Session[], r: WeekRequest, phase: Phase, keepLongMin = 0): Session[] {
+function capped(sessions: Session[], r: WeekRequest, phase: Phase, keepLongMin = 0, specificLong = 0): Session[] {
   const spiked = capWeekSpikes(sessions, spikeRef(r.history, readAt(r))).week;
   const prev = pastWeeks(r.history, r.monday, LOOKBACK_WEEKS);
   // Without any run in those weeks there is no reference: the plan's starting volume (P2) already applies.
@@ -426,6 +428,7 @@ function capped(sessions: Session[], r: WeekRequest, phase: Phase, keepLongMin =
     prev.map((minutes) => ({ minutes })),
     keepLongMin,
     fixedMin,
+    specificLong,
   ).week;
   return enforceDistribution(sized, phase).week;
 }
@@ -456,7 +459,7 @@ function projected(r: WeekRequest): WeekRequest {
 export function planWeek(req: WeekRequest): WeekPlan {
   const r = projected(req);
   const p = paces(r.fitness.vdot);
-  const { sessions, warnings, phase, keepLongMin } = content(r, p);
+  const { sessions, warnings, phase, keepLongMin, specificLong } = content(r, p);
   const kept = r.kept.filter((k) => !staleRace(k, r));
   const used = new Set(kept.map((k) => k.id));
   let n = 0;
@@ -482,7 +485,7 @@ export function planWeek(req: WeekRequest): WeekPlan {
     replacing,
   );
   const runs = left.filter((s) => s.type !== "RACE");
-  const sized = capped(race ? fitHardRuns(runs, r, race, raceThisWeek, p) : runs, r, phase, keepLongMin);
+  const sized = capped(race ? fitHardRuns(runs, r, race, raceThisWeek, p) : runs, r, phase, keepLongMin, specificLong);
   const built = [...sized, ...left.filter((s) => s.type === "RACE")];
   const withIds = built.map((s) => ({ ...s, id: nextId() }));
   const fixed = kept.map((k) => ({ ...k, frozen: true }));

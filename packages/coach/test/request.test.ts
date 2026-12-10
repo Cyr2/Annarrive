@@ -182,4 +182,18 @@ describe("requestSession (M14)", () => {
     const far = refuse(requestSession(input({ type: "E", days: [day(15)] })));
     expect(far.refusal.ruleId).toBe("RQ1");
   });
+  it("RQ-16: a long run asked in a half's specific week takes P14's 90 min, not its 40 % share", () => {
+    // 3 runs a week (35, 35, 82 min): a 182 min specific week, whose 40 % share is 73 min.
+    const history = [...Array(60).keys()].map((i) => ({
+      id: `a${i}`,
+      start: `${addDays(MONDAY, -7 * (1 + Math.floor(i / 3)) + (i % 3) * 2)}T08:00`,
+      durMin: i % 3 === 2 ? 82 : 35,
+      distM: 6000,
+    }));
+    const extra = { goal: { distanceM: 21097.5 as const, date: "2026-12-20" }, history, sessions: [] };
+    const settings = { ...SETTINGS, runsPerWeek: 3 as const };
+    expect(weekFrame({ ...input({ type: "L" }, { ...extra, settings }), monday: MONDAY }, paces(40)).phase).toBe("spe");
+    const r = accept(requestSession(input({ type: "L", days: [day(6)] }, { ...extra, settings })));
+    expect(r.session.durMin).toBe(90);
+  });
 });

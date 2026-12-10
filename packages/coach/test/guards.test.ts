@@ -128,6 +128,20 @@ describe("weeklyCaps (G2 to G5)", () => {
     expect(dur(r.week, "l")).toBe(53);
   });
 
+  it("takes P14's specific long run last: footings, then the Q, then the long run (G2b, G-16)", () => {
+    const w = [hard("t", "", 45, { priority: 2 }), easy("e", "", 40), long("l", "", 90)];
+    const kept = weeklyCaps(w, weeks(130), 0, 0, 90).week;
+    expect(dur(kept, "l")).toBe(90);
+    expect(total(kept)).toBeLessThanOrEqual(143);
+    // Without the floor the long run went to its share first.
+    expect(dur(weeklyCaps(w, weeks(130)).week, "l")).toBeLessThan(90);
+    // A cap no Q can meet: every Q runs easy, then the long run gives.
+    const last = weeklyCaps(w, weeks(80), 0, 0, 90).week;
+    expect(last.find((s) => s.id === "t")?.type).toBe("E");
+    expect(dur(last, "l")).toBeLessThan(90);
+    expect(total(last)).toBeLessThanOrEqual(88);
+  });
+
   it("times every step in whole minutes, a short one in whole 10 s, whatever the cap (C1, G-15)", () => {
     // Jumeau, graine 28 : un footing de 28,54 min envoyé à la montre en 28 min 32 s.
     const w = [long("l", "", 50), easy("e1", "", 30), easy("e2", "", 30), sixBy800("i")];

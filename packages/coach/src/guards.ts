@@ -149,13 +149,14 @@ export function trimEasy(week: Session[], cap: number, ruleId: string): { week: 
  * Shortens the week until it fits `cap` minutes, in the order the research keeps sessions (02 §4.2, 03 §8.1):
  * easy runs down to the catalogue's 30 min (P15), then each Q by a third (P9's cut), then the long run down to its
  * share of the capped week (P14), never under `keepLongMin`. Only then, when a hard cap still binds, easy runs and the
- * long run go to 20 min.
+ * long run go to 20 min. `specificLongMin` (P14's specific long run) gives last, after every Q runs easy.
  */
 export function trimTo(
   week: Session[],
   cap: number,
   ruleId: string,
   keepLongMin = 0,
+  specificLongMin = 0,
 ): { week: Session[]; changes: Change[] } {
   const easy = trimEasy(week, cap, ruleId);
   let out = easy.week;
@@ -174,15 +175,18 @@ export function trimTo(
   const over = Math.min(Math.max(0, keepLongMin - shareFloor), 0.1 * cap + 1);
   const lFloor = shareFloor + over;
   for (const s of lowestFirst((x) => x.type === "L"))
-    if (excess() > 0) set(s, resize(s, Math.max(lFloor, s.durMin - excess())));
+    if (excess() > 0) set(s, resize(s, Math.max(lFloor, specificLongMin, s.durMin - excess())));
   // The long run she already runs (P14) may exceed soft G2 by its minutes above its share, never more (G2b).
   for (const s of lowestFirst(isContinuous))
-    if (excess() > over)
-      set(
-        s,
-        resize(s, Math.max(MIN_EASY, s.type === "L" ? Math.min(keepLongMin, lFloor) : 0, s.durMin - excess() + over)),
-      );
-  return ruleId.startsWith("G") ? easierQs(out, changes, cap + over, ruleId) : { week: out, changes };
+    if (excess() > over) {
+      const floor = s.type === "L" ? Math.max(Math.min(keepLongMin, lFloor), specificLongMin) : 0;
+      set(s, resize(s, Math.max(MIN_EASY, floor, s.durMin - excess() + over)));
+    }
+  if (!ruleId.startsWith("G")) return { week: out, changes };
+  const eased = easierQs(out, changes, cap + over, ruleId);
+  // P14's specific long run gives last, once every Q runs easy (G2b).
+  const lastFloor = Math.max(MIN_EASY, Math.min(keepLongMin, lFloor));
+  return specificLongMin > 0 ? shorterLong(eased.week, eased.changes, cap + over, ruleId, lastFloor) : eased;
 }
 
 /** A load cap the Q's third cannot meet (a chronic load lowered by an illness): the lowest priority Q runs easy (A4d). */
@@ -199,6 +203,17 @@ function easierQs(week: Session[], before: Change[], limit: number, ruleId: stri
   return { week: out, changes };
 }
 
+/** The long run down to `floor` until the week fits `limit`. */
+function shorterLong(week: Session[], before: Change[], limit: number, ruleId: string, floor: number) {
+  const long = week.find((s) => s.type === "L");
+  const excess = totalMin(week) - limit;
+  if (!long || excess <= 0) return { week, changes: before };
+  const after = resize(long, Math.max(floor, long.durMin - excess));
+  if (after.durMin >= long.durMin) return { week, changes: before };
+  const changes = [...before, { ruleId, sessionId: long.id, before: long, after }];
+  return { week: week.map((x) => (x.id === long.id ? after : x)), changes };
+}
+
 /** Minutes actually run in past weeks, oldest first. Strength never counts (G5). */
 export type WeekActual = { minutes: number };
 
@@ -209,12 +224,14 @@ export type WeekActual = { minutes: number };
  * chronic load: the week after returns to the plan (Pfitzinger, Daniels; Frandsen 2025 finds no link between
  * week-to-week ratios and injury, research 03 §3.3). G2 is soft: it never takes the long run under `keepLongMin`, the
  * long run she already runs (P14, G2b). `fixedMin`: the minutes of the week's runs kept as they are.
+ * `specificLongMin`: P14's specific long run, which every cap takes last (G2b).
  */
 export function weeklyCaps(
   week: Session[],
   prev: WeekActual[],
   keepLongMin = 0,
   fixedMin = 0,
+  specificLongMin = 0,
 ): { week: Session[]; changes: Change[] } {
   const back = prev.map((p) => p.minutes).reverse();
   const [w1, w2, w3, w4] = back;
@@ -234,7 +251,7 @@ export function weeklyCaps(
   const room = (tightest?.[1] ?? 0) - fixedMin;
   if (!tightest || totalMin(week) <= room) return { week, changes: [] };
   // Whole minutes; the epsilon absorbs float noise such as 1.1 × 190 = 209.00000000000003.
-  return trimTo(week, Math.floor(room + 1e-9), tightest[0], tightest[0] === "G2" ? keepLongMin : 0);
+  return trimTo(week, Math.floor(room + 1e-9), tightest[0], tightest[0] === "G2" ? keepLongMin : 0, specificLongMin);
 }
 
 const zoneTime = (week: Session[], test: (rpe: number) => boolean): number =>
