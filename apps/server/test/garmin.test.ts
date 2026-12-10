@@ -183,6 +183,88 @@ describe("Garmin activities", () => {
     expect(t.services.plan.today().adapted).toBe("Ta course de lundi compte pour ta sortie longue de dimanche.");
   });
 
+  describe("a run linked again, and what AD3 or AD4 did for it", () => {
+    const easyHour = { durationS: 3600, distanceM: 9000 };
+    /** A coach whose adaptation shortens Thursday's footing, and the next week's, for every run in more or not. */
+    const shortening = (extraOnly: boolean): CoachPort => ({
+      ...fakeCoach,
+      adaptToRun: (st, run) => {
+        if (extraOnly && run.sessionId) return { state: st, changes: [], warnings: [] };
+        const sessions = st.sessions.map((s) =>
+          s.id === "thu" ? { ...s, durMin: 30 } : s.id === "next" ? { ...s, durMin: 50 } : s,
+        );
+        const lead = run.sessionId ? "Ta sortie longue de lundi était plus longue que prévu" : "Ta course en plus";
+        return {
+          state: { ...st, sessions },
+          changes: [{ ruleId: "AD4", message: "", sessionId: "thu" }],
+          warnings: [],
+          note: `${lead} : je raccourcis ton footing de jeudi.`,
+          actions: "Je raccourcis ton footing de jeudi.",
+          until: "2026-11-19",
+        };
+      },
+    });
+
+    function linked(coach: CoachPort = fakeCoach) {
+      const t = garminSetup(coach);
+      t.stores.fitnessEstimate.put({ id: "2026-11-01", date: "2026-11-01", vdot: 40, source: "test" });
+      t.stores.plannedSession.put(session("thu", "2026-11-19T18:00", { durMin: 45 }));
+      t.stores.plannedSession.put(session("sat", "2026-11-21T10:00", { type: "I", durMin: 50 }));
+      t.stores.plannedSession.put(session("sun", "2026-11-22T10:00", { type: "L", durMin: 55 }));
+      t.stores.plannedSession.put(session("next", "2026-11-24T18:00"));
+      return t;
+    }
+
+    // Reggie's link_run refused a run the sync had linked to the wrong session.
+    it("links a run again: its old session is back as it was, as one change Annuler takes back (EV-44)", async () => {
+      const t = linked();
+      t.bridge.recentActivities.mockResolvedValue([garminRun(1, "2026-11-16 07:00:00", easyHour)]);
+      await t.garmin.syncActivities();
+      expect(t.stores.activity.get("garmin:1")?.sessionId).toBe("sun");
+
+      const relinked = t.services.plan.linkRun("garmin:1", "sat");
+
+      expect(t.stores.plannedSession.get("sat")).toMatchObject({ status: "done", start: "2026-11-16T07:00" });
+      expect(t.stores.plannedSession.get("sun")).toMatchObject({ status: "planned", start: "2026-11-22T10:00" });
+      expect(t.stores.plannedSession.get("sun")?.manual).toBeFalsy();
+      expect(t.stores.activity.get("garmin:1")?.sessionId).toBe("sat");
+      t.services.changes.undo(relinked.change?.id ?? "");
+      expect(t.stores.activity.get("garmin:1")?.sessionId).toBe("sun");
+      expect(t.stores.plannedSession.get("sun")).toMatchObject({ status: "done", start: "2026-11-16T07:00" });
+      expect(t.stores.plannedSession.get("sat")?.status).toBe("planned");
+      expect(() => t.services.plan.linkRun("garmin:1", "sun")).toThrow("compte déjà pour cette séance");
+    });
+
+    // Aujourd'hui said only the adaptation: the link's line was written over.
+    it("says the link and the adaptation that follow one run as one short line (EV-45)", async () => {
+      const t = linked(shortening(false));
+      t.bridge.recentActivities.mockResolvedValue([garminRun(1, "2026-11-16 07:00:00", easyHour)]);
+
+      await t.garmin.syncActivities();
+
+      expect(t.services.plan.today().adapted).toBe(
+        "Ta course de lundi compte pour ta sortie longue de dimanche. Je raccourcis ton footing de jeudi.",
+      );
+    });
+
+    // Audit m7: a later change on the same sessions kept the footing AD4 had shortened for a run linked afterwards.
+    it("gives back what AD4 did for a run in more once it is linked, even after a newer week build (EV-45)", async () => {
+      const t = linked(shortening(true));
+      t.bridge.recentActivities.mockResolvedValue([garminRun(1, "2026-11-16 07:00:00", { durationS: 1500 })]);
+      await t.garmin.syncActivities();
+      expect(t.stores.plannedSession.get("thu")?.durMin).toBe(30);
+      const next = t.stores.plannedSession.get("next");
+      t.services.changes.record("Semaine suivante préparée", [
+        { table: "planned_session", id: "next", after: { ...next, durMin: 55 } },
+      ]);
+
+      t.services.plan.linkRun("garmin:1", "sat");
+
+      expect(t.stores.plannedSession.get("thu")?.durMin).toBe(45);
+      expect(t.stores.plannedSession.get("next")?.durMin).toBe(55);
+    });
+  });
+
   // Audit C2: Wednesday's intervals run on Tuesday without the watch's workout came in as a run in more, and AD3 pushed
   // the intervals to Thursday: two hard sessions in the week.
   it("counts a fast run no session matched for the quality session of the day after (EV35 c, EV16)", async () => {

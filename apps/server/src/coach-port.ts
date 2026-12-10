@@ -58,6 +58,8 @@ export type RunFeel = { rpeDone?: number; paceRatio?: number };
 export type RunAdaptation = CoachResult & {
   /** « Ton footing de mardi ressemblait plutôt à un tempo : je décale ton seuil à jeudi. » */
   note?: string;
+  /** The note without its lead, « Je décale ton seuil à jeudi. », said after the line of the link that came first. */
+  actions?: string;
   /** Last day the note concerns: the day of the last session it changed. */
   until?: string;
 };

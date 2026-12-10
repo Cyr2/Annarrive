@@ -28,7 +28,7 @@ import type {
   UpdateEventInput,
   Week,
 } from "@annarrive/protocol";
-import { agreeWith, DEFAULT_TRAVEL_MIN, sessionNames, sessionWhy } from "@annarrive/protocol";
+import { agreeWith, DEFAULT_TRAVEL_MIN, plannedSessionSchema, sessionNames, sessionWhy } from "@annarrive/protocol";
 import { z } from "zod";
 import {
   type CoachPort,
@@ -40,7 +40,7 @@ import {
 } from "../coach-port.ts";
 import { InvalidInputError, NotFoundError, ReadOnlyError, UndoConflictError } from "../errors.ts";
 import { WATCH_FAILING_SINCE, watchLink, watchStatus } from "../garmin/workout.ts";
-import type { Activity, Stores } from "../storage/stores.ts";
+import type { Activity, ChangeEntry, Stores } from "../storage/stores.ts";
 import {
   addDays,
   addMinutes,
@@ -147,8 +147,19 @@ const SIGNAL_DAYS = 35;
 const MORNING_DECISION = "morning.decidedOn";
 /** « 2026-11-16|Allégée : nuit courte. » The reason the morning check changed today's session. */
 const MORNING_NOTE = "morning.note";
-/** « change id|last day|line »: what M10 changed after her last run, said on Aujourd'hui. */
+/** What M10 changed after her last run (its link, then its adaptation), said on Aujourd'hui as one line. */
 const ADAPT_NOTE = "adapt.note";
+const adaptLinesSchema = z.array(
+  z.object({ run: z.string(), change: z.string(), until: z.string(), text: z.string(), short: z.string().optional() }),
+);
+type AdaptLine = z.infer<typeof adaptLinesSchema>[number];
+/** P27 builds of the next week, nobody's gesture: Annuler on a gesture never waits for them (undo). */
+const NEXT_WEEK_READ = "Semaine suivante lue avec ta course";
+const NEXT_WEEK_BUILT = "Semaine suivante préparée";
+const WEEK_READY = "Ta semaine est prête";
+const REBUILDS = new Set([NEXT_WEEK_READ, NEXT_WEEK_BUILT, WEEK_READY]);
+/** RC22, recorded apart from the gesture that built the week: Annuler on the gesture keeps it. */
+const LEVEL_CONFIRMED = "Niveau confirmé";
 /** « adapt.run.garmin:12 » → the change AD3 or AD4 made for that run as one in more, taken back if it is linked later. */
 const ADAPT_RUN = "adapt.run.";
 /** The change EV16 records after a sync; undone, its sessions are never marked missed again. */
@@ -197,6 +208,16 @@ function movedText(moved: [PlannedSession, PlannedSession][], result: CoachResul
       ? `${sessionNames[pair[1].type]} ${movedWord(pair[1].type)} à ${frenchMoment(pair[1].start)}`
       : movedRunsText(moved.length);
   return why ? `${what} : ${why.charAt(0).toLowerCase()}${why.slice(1)}` : what;
+}
+
+/** The state with some sessions written over (null: gone), as a change about to be recorded leaves them. */
+function withWrites(st: CoachState, writes: PlanWrite[]): CoachState {
+  const over = new Map(writes.filter((w) => w.table === "planned_session").map((w) => [w.id, w.after]));
+  const sessions = st.sessions.flatMap((s) => {
+    const after = over.has(s.id) ? plannedSessionSchema.nullable().parse(over.get(s.id)) : s;
+    return after ? [after] : [];
+  });
+  return { ...st, sessions };
 }
 
 /** Pairs [before, after] of the sessions the coach gave a new start. */
@@ -713,24 +734,57 @@ export class PlanService {
     return this.#coach.buildWeek(this.#confirmed(st), this.#nextMonday(), this.#now()).state;
   }
 
-  /** F10 at each week build: a provisional level a measured reading confirms within 0.5 is measured from now on. */
+  /**
+   * F10 at each week build (RC22): a provisional level a measured reading confirms within 0.5 is measured from now on.
+   * Recorded as its own change, so that Annuler on the gesture that built the week leaves the level confirmed.
+   */
   #confirmed(st: CoachState): CoachState {
     const now = this.#now();
     const level = this.#coach.confirmLevel(st, this.#vo2max(), now);
-    return level ? { ...st, fitness: { ...level, id: dateOf(now), date: dateOf(now) } } : st;
+    if (!level) return st;
+    const fitness = { ...level, id: dateOf(now), date: dateOf(now) };
+    this.#changes.record(LEVEL_CONFIRMED, [{ table: "fitness_estimate", id: fitness.id, after: fitness }]);
+    return { ...st, fitness };
+  }
+
+  /**
+   * Annuler. A P27 build of the next week made since (a run synced, the Monday job) never blocks her gesture: it is
+   * taken back first, and the next week is built again once the gesture is undone. Any other later change on the same
+   * documents still blocks it (UndoConflictError).
+   */
+  undo(id: string): ChangeEntry {
+    try {
+      return this.#changes.undo(id);
+    } catch (error) {
+      const rebuilds = error instanceof UndoConflictError ? this.#rebuildsSince(id) : null;
+      if (!rebuilds) throw error;
+      try {
+        for (const entry of rebuilds) this.#changes.undo(entry.id);
+        return this.#changes.undo(id);
+      } finally {
+        // Undone or not, the next week is read again from what is now stored.
+        if (this.onboarding().done) this.buildWeekAfter();
+      }
+    }
+  }
+
+  /** The live changes after `id` that touched its documents, newest first, if all are P27 builds; else null. */
+  #rebuildsSince(id: string): ChangeEntry[] | null {
+    const entry = this.#stores.changeLog.get(id);
+    if (!entry) return null;
+    const keys = new Set(entry.mutations.map((m) => `${m.table}:${m.id}`));
+    const later = this.#stores.changeLog
+      .list()
+      .filter((e) => !e.undoneAt && e.at > entry.at)
+      .filter((e) => e.mutations.some((m) => keys.has(`${m.table}:${m.id}`)))
+      .sort((a, b) => b.at.localeCompare(a.at));
+    return later.length > 0 && later.every((e) => REBUILDS.has(e.summary)) ? later : null;
   }
 
   /** P27, Monday 00:05: the week after the one starting is built, without a word to Anna. */
   buildWeekAfter(): ChangeResponse {
     const before = this.coachState();
-    return this.#commit(
-      "Semaine suivante préparée",
-      [],
-      before,
-      { state: before, changes: [], warnings: [] },
-      null,
-      "rebuild",
-    );
+    return this.#commit(NEXT_WEEK_BUILT, [], before, { state: before, changes: [], warnings: [] }, null, "rebuild");
   }
 
   /** Sunday 18:00 job (algo.md cycle 0.1); `notice` is the notification's text, the week in numbers (BR7). */
@@ -739,7 +793,7 @@ export class PlanService {
     if (!this.onboarding().done) return { change: null, warnings: [] };
     const before = this.coachState();
     const response = this.#commit(
-      "Ta semaine est prête",
+      WEEK_READY,
       [],
       before,
       this.#coach.buildWeek(this.#confirmed(before), this.#nextMonday(), this.#now()),
@@ -861,10 +915,11 @@ export class PlanService {
     const before = this.coachState();
     const result = this.#coach.adaptToRun(before, run, this.#now());
     // The note already says where the session went (AD3 moves one at most).
-    const noted = this.#noted(result, [], before, result.changes.find((c) => c.ruleId === "AD3")?.sessionId);
+    const moved = result.changes.find((c) => c.ruleId === "AD3")?.sessionId;
+    const noted = this.#noted(result, [], before, run.id, moved);
     if (noted?.change) this.#stores.meta.put({ id: `${ADAPT_RUN}${run.id}`, value: noted.change.id });
     // P27: even a run as planned is read for the next week, silently.
-    return noted ?? this.#commit("Semaine suivante lue avec ta course", [], before, result, null, "rebuild");
+    return noted ?? this.#commit(NEXT_WEEK_READ, [], before, result, null, "rebuild");
   }
 
   /** AD7: the open easy session of its week a run no session matched counts for, or null. */
@@ -888,55 +943,103 @@ export class PlanService {
 
   /**
    * EV35: the run counts for this session, with the run's link, as one change Annuler takes back whole. On another
-   * day the session takes the run's start. `workout`: the watch ran its workout, whatever its week.
+   * day the session takes the run's start. `workout`: the watch ran its workout, whatever its week. A run already
+   * linked is linked again (a wrong automatic link): its old session gets back what it was before the link, planned
+   * again if its day is not over; and what AD3 or AD4 did for the run goes, all in the same change.
    */
   linkRun(runId: string, sessionId: string, workout = false): ChangeResponse {
     const run = this.#stores.activity.get(runId);
     if (!run) throw new NotFoundError("Cette course est introuvable.");
-    if (run.sessionId) throw new InvalidInputError("Cette course compte déjà pour une séance.");
+    if (run.sessionId === sessionId) throw new InvalidInputError("Cette course compte déjà pour cette séance.");
     const session = this.#stores.plannedSession.get(sessionId);
     if (session && !this.openForRun(session))
       throw new InvalidInputError("Une autre course compte déjà pour cette séance.");
-    const linked = (state: CoachState) => this.#coach.linkRun(state, run, sessionId, this.#now(), workout);
-    const refusal = linked(this.#withLastWeek(this.coachState())).refusal;
-    if (refusal) throw new InvalidInputError(refusal);
-    // Undone first: the link's own change would touch the same sessions and block it.
-    this.#undoAdaptation(run.id);
-    const before = this.#withLastWeek(this.coachState());
-    const result = linked(before);
+    const undone = [...this.#unlinked(run), ...this.#adaptationUndone(run.id)];
+    const before = withWrites(this.#withLastWeek(this.coachState()), undone);
+    const result = this.#coach.linkRun(before, run, sessionId, this.#now(), workout);
+    if (result.refusal) throw new InvalidInputError(result.refusal);
     const link = { table: "activity" as const, id: run.id, after: { ...run, sessionId } };
-    return this.#noted(result, [link], before, sessionId) ?? { change: null, warnings: [] };
+    return this.#noted(result, [link, ...undone], before, run.id, sessionId) ?? { change: null, warnings: [] };
+  }
+
+  /** The session the run counted for, as it was before the change that made it done; planned if its day is ahead. */
+  #unlinked(run: Activity): PlanWrite[] {
+    const id = run.sessionId;
+    const current = id ? this.#stores.plannedSession.get(id) : undefined;
+    if (!id || !current) return [];
+    const previous = plannedSessionSchema.safeParse(this.#before("planned_session", id, current)).data;
+    const restored = previous ?? { ...current, status: "planned" as const };
+    const ahead = dateOf(restored.start) >= dateOf(this.#now());
+    return [{ table: "planned_session", id, after: ahead ? { ...restored, status: "planned" } : restored }];
   }
 
   /**
-   * A run in more now counts for a session: what AD3 or AD4 did for it is taken back. shortcut: a later change on the
-   * same sessions keeps it (Annuler's conflict rule); undo by hand from the journal if that ever bites.
+   * Audit m7: a run in more now counts for a session, so what AD3 or AD4 did for it goes, through the change log: each
+   * session it changed gets its value back, unless a later change touched it since (hers, or a newer week build).
    */
-  #undoAdaptation(runId: string): void {
-    const id = this.#stores.meta.get(`${ADAPT_RUN}${runId}`)?.value;
-    if (!id) return;
-    this.#stores.meta.delete(`${ADAPT_RUN}${runId}`);
-    try {
-      this.#changes.undo(id);
-    } catch (error) {
-      if (!(error instanceof UndoConflictError)) throw error;
-    }
+  #adaptationUndone(runId: string): PlanWrite[] {
+    const entry = this.#stores.changeLog.get(this.#stores.meta.get(`${ADAPT_RUN}${runId}`)?.value ?? "");
+    if (!entry || entry.undoneAt) return [];
+    const untouched = (id: string, after: unknown) =>
+      JSON.stringify(this.#stores.plannedSession.get(id) ?? null) === JSON.stringify(after ?? null);
+    return entry.mutations.flatMap((m): PlanWrite[] =>
+      m.table === "planned_session" && untouched(m.id, m.after)
+        ? [{ table: m.table, id: m.id, after: plannedSessionSchema.nullable().parse(m.before ?? null) }]
+        : [],
+    );
   }
 
-  /** Records what a synced run changed and keeps its line for Aujourd'hui until the day it concerns. */
-  #noted(result: RunAdaptation, writes: PlanWrite[], before: CoachState, movedId?: string): ChangeResponse | null {
+  /** What a document was before the live change that gave it its current value; undefined when no change did. */
+  #before(table: PlanWrite["table"], id: string, current: object): unknown {
+    const same = JSON.stringify(current);
+    return this.#stores.changeLog
+      .list()
+      .filter((e) => !e.undoneAt)
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .flatMap((e) => e.mutations.filter((m) => m.table === table && m.id === id && JSON.stringify(m.after) === same))
+      .at(-1)?.before;
+  }
+
+  /**
+   * Records what a synced run changed and keeps its line for Aujourd'hui until the day it concerns. After the line of
+   * a link of the same run, it keeps that line and adds only what it did (« Je raccourcis ton footing de jeudi. »).
+   */
+  #noted(
+    result: RunAdaptation,
+    writes: PlanWrite[],
+    before: CoachState,
+    runId: string,
+    movedId?: string,
+  ): ChangeResponse | null {
     if (!result.note || !result.until) return null;
     const response = this.#commit(result.note, writes, before, result, movedId, "rebuild");
-    if (response.change)
-      this.#stores.meta.put({ id: ADAPT_NOTE, value: `${response.change.id}|${result.until}|${result.note}` });
+    if (!response.change) return response;
+    const line = { run: runId, change: response.change.id, until: result.until, text: result.note };
+    const lines = [
+      ...this.#adaptLines().filter((l) => l.run === runId),
+      result.actions ? { ...line, short: result.actions } : line,
+    ];
+    this.#stores.meta.put({ id: ADAPT_NOTE, value: JSON.stringify(lines) });
     return response;
   }
 
-  /** The adaptation's line, while its sessions are ahead and Annuler has not taken it back. */
+  #adaptLines(): AdaptLine[] {
+    const raw = this.#stores.meta.get(ADAPT_NOTE)?.value ?? "[]";
+    try {
+      return adaptLinesSchema.safeParse(JSON.parse(raw)).data ?? [];
+    } catch {
+      // A line stored before 12/2026 (« id|until|text »): gone, as at its next run.
+      return [];
+    }
+  }
+
+  /** The lines of her last synced run, while their sessions are ahead and Annuler has not taken them back. */
   #adaptNote(date: string): string | undefined {
-    const [id = "", until = "", text] = (this.#stores.meta.get(ADAPT_NOTE)?.value ?? "").split("|");
-    const entry = this.#stores.changeLog.get(id);
-    return entry && !entry.undoneAt && date <= until ? text : undefined;
+    const live = this.#adaptLines().filter((l) => {
+      const entry = this.#stores.changeLog.get(l.change);
+      return entry && !entry.undoneAt && date <= l.until;
+    });
+    return live.map((l, i) => (i > 0 && l.short ? l.short : l.text)).join(" ") || undefined;
   }
 
   /** A Garmin run matched this session: it is done, and Annuler can still reopen it. */

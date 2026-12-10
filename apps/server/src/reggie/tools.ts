@@ -218,7 +218,7 @@ export function reggieTools(plan: PlanService, fitness: FitnessService, widgets:
     ),
     tool(
       "link_run",
-      "Compte une course pour une séance de la même semaine : la séance passe faite, au moment de la course. Refusé pour une course déjà liée ou une séance qui n'est plus ouverte.",
+      "Compte une course pour une séance de la même semaine : la séance passe faite, au moment de la course. Une course déjà comptée pour une autre séance change de séance, et l'ancienne revient au plan. Refusé pour une séance qui n'est plus ouverte.",
       {
         runId: z.string().min(1).describe("Identifiant de la course, lu avec get_recent"),
         sessionId,
