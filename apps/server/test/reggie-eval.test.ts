@@ -48,12 +48,12 @@ describe("Reggie's eval scenarios", () => {
     expect(refused).toMatchObject({ accepted: false, refused: "Une seule course en plus de tes réglages par semaine" });
   });
 
-  it("a footing next Monday fits the week of « seance-lundi-prochain » and stays there", () => {
+  it("a footing next Tuesday fits the free day of « seance-mardi-prochain » and stays there", () => {
     const silent = async function* () {} as never;
-    const services = seeded(scenario("seance-lundi-prochain"), silent);
-    const asked = services.plan.requestSession({ type: "E", days: ["2026-11-23"] }, true);
-    expect(asked).toMatchObject({ accepted: true, session: { start: expect.stringMatching(/^2026-11-23T/) } });
-    expect(services.plan.week("2026-W48").days[0]?.sessions.map((s) => s.type)).toEqual(["E"]);
+    const services = seeded(scenario("seance-mardi-prochain"), silent);
+    const asked = services.plan.requestSession({ type: "E", days: ["2026-11-24"] }, true);
+    expect(asked).toMatchObject({ accepted: true, session: { start: expect.stringMatching(/^2026-11-24T/) } });
+    expect(services.plan.week("2026-W48").days[1]?.sessions.map((s) => s.type)).toEqual(["E"]);
   });
 });
 
