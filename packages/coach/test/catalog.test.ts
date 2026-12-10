@@ -75,6 +75,16 @@ describe("buildSession (C1)", () => {
     expect(work(buildSession("CRUISE", { ...ctx, progressionStep: 4 }))[0]).toMatchObject({ reps: 2, durMin: 10 });
   });
 
+  it("lowers the threshold floor to 10 % of a small week, never under 15 min (P12, C-18)", () => {
+    const at = (weeklyMin: number, type: "T" | "CRUISE" = "T") =>
+      work(buildSession(type, { ...ctx, weeklyMin })).reduce((sum, s) => sum + s.durMin * (s.reps ?? 1), 0);
+    expect(at(170)).toBe(17);
+    expect(at(120)).toBe(15);
+    expect(at(200)).toBe(20);
+    expect(at(150, "CRUISE")).toBeGreaterThanOrEqual(15);
+    expect(at(150, "CRUISE")).toBeLessThan(20);
+  });
+
   it("keeps 12 min of I at least, whatever the week (C-15)", () => {
     const i = (c: Partial<BuildCtx>) => work(buildSession("I", { ...ctx, weeklyMin: 150, ...c }))[0];
     expect(i({})).toMatchObject({ reps: 4, durMin: 3 });

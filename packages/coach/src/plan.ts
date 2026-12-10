@@ -1,4 +1,13 @@
-import { buildSession, EASY_TO_LONG, longBlock, MAX_E, STRIDES_MIN, scaleSession, taperSession } from "./catalog.ts";
+import {
+  buildSession,
+  EASY_TO_LONG,
+  longBlock,
+  longFinish,
+  MAX_E,
+  STRIDES_MIN,
+  scaleSession,
+  taperSession,
+} from "./catalog.ts";
 import { addDays, daysBetween, mondayOf, nextMonday } from "./dates.ts";
 import { predictTime } from "./fitness.ts";
 import { enforceDistribution, longShare, resize, trimEasy, trimTo } from "./guards.ts";
@@ -225,13 +234,13 @@ export function longRunMin(
 const QUALITY_SLOTS: TemplateSlot[] = ["T", "CRUISE", "I", "R", "SPE", "FARTLEK", "TEST"];
 
 /**
- * P11: two hard runs a week at most, a long run with a race-pace block counted (Runna: 2 hard runs in 4 to 5; Campus
- * Coach, McMillan). That week the long run is the race-pace session: SPE becomes an easy run with strides, the
- * threshold stays (Pfitzinger: the half's key session).
+ * P11: two hard runs a week at most, a long run with a race-pace block or a marathon-pace finish counted (Runna: 2
+ * hard runs in 4 to 5, the long run's pace work included; Campus Coach, McMillan). That week the long run is the pace
+ * session: SPE or I becomes an easy run with strides, the threshold stays (Pfitzinger: the half's key session).
  */
-function atMostTwoHard(template: TemplateSlot[], longHasBlock: boolean): TemplateSlot[] {
+function atMostTwoHard(template: TemplateSlot[], longIsHard: boolean): TemplateSlot[] {
   const hard = template.filter((s) => QUALITY_SLOTS.includes(s)).length;
-  return longHasBlock && hard >= 2 ? template.map((s) => (s === "SPE" ? "E+strides" : s)) : template;
+  return longIsHard && hard >= 2 ? template.map((s) => (s === "SPE" || s === "I" ? "E+strides" : s)) : template;
 }
 
 export type PlanWeek = {
@@ -369,7 +378,8 @@ export function generatePlan(
     const deload = isDeload(i, cycle);
     const template = atMostTwoHard(
       weekTemplate(phase, profile.runsPerWeek, d, i - phaseStart, lastOfPhase, deload),
-      longBlock({ phase, distM: d, progressionStep: loadsBefore, deload }),
+      longBlock({ phase, distM: d, progressionStep: loadsBefore, deload }) ||
+        longFinish({ phase, distM: d, progressionStep: loadsBefore, deload }),
     );
     // P18: the last long run at D-14 (half) or D-21 (marathon): the weeks between it and the race week run an E.
     const noLong = i < curve.length - 1 && i >= curve.length - (LAST_LONG_WEEKS[d] ?? 0);
