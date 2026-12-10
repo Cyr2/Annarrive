@@ -95,6 +95,7 @@ describe("Reggie's tools", () => {
     expect((await t.call("get_today")).json.session.id).toBe("tonight");
     expect((await t.call("get_week")).json.week).toBe("2026-W47");
     expect((await t.call("get_week", { week: "2026-W48" })).json.days[0].date).toBe("2026-11-23");
+    expect((await t.call("get_week", { next: true })).json.week).toBe("2026-W48");
     expect((await t.call("get_program")).json).toMatchObject({ program: { goal: null }, health: { kind: "ok" } });
     const recent = (await t.call("get_recent")).json;
     expect(recent.activities).toEqual([

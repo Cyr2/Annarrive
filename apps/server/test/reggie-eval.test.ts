@@ -22,14 +22,14 @@ const goodCalf = reply("J'ai noté ta douleur au mollet. Ce soir, footing facile
 ]);
 
 describe("Reggie's eval scenarios", () => {
-  it("has 53 scenarios with unique ids and something to check", () => {
-    expect(scenarios).toHaveLength(53);
-    expect(new Set(scenarios.map((s) => s.id)).size).toBe(53);
+  it("has 54 scenarios with unique ids and something to check", () => {
+    expect(scenarios).toHaveLength(54);
+    expect(new Set(scenarios.map((s) => s.id)).size).toBe(54);
     for (const s of scenarios) expect(Object.keys(s.expect).length).toBeGreaterThan(0);
   });
 
   it("runs every scenario by default, or only those of --only", () => {
-    expect(pick(scenarios, [])).toHaveLength(53);
+    expect(pick(scenarios, [])).toHaveLength(54);
     expect(pick(scenarios, ["--only", "cotes,rhume"]).map((s) => s.id)).toEqual(["rhume", "cotes"]);
     expect(() => pick(scenarios, ["--only", "cotes,nope"])).toThrow("nope");
     expect(() => pick(scenarios, ["--only"])).toThrow();
@@ -46,6 +46,14 @@ describe("Reggie's eval scenarios", () => {
       false,
     );
     expect(refused).toMatchObject({ accepted: false, refused: "Une seule course en plus de tes réglages par semaine" });
+  });
+
+  it("a footing next Monday fits the week of « seance-lundi-prochain » and stays there", () => {
+    const silent = async function* () {} as never;
+    const services = seeded(scenario("seance-lundi-prochain"), silent);
+    const asked = services.plan.requestSession({ type: "E", days: ["2026-11-23"] }, true);
+    expect(asked).toMatchObject({ accepted: true, session: { start: expect.stringMatching(/^2026-11-23T/) } });
+    expect(services.plan.week("2026-W48").days[0]?.sessions.map((s) => s.type)).toEqual(["E"]);
   });
 });
 

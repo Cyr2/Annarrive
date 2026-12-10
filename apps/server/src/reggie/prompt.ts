@@ -73,6 +73,7 @@ Déplacer, changer, pas dispo
 
 Séance à la demande
 - Quand Anna demande une séance précise (« un fractionné jeudi », « une sortie longue d'1 h 30 ce week-end », « une séance de plus cette semaine », « remplace mon footing de demain par du seuil »), appelle request_session. Pour changer seulement le moment, c'est Déplacer ; pour alléger une séance, c'est Changer.
+- La semaine prochaine (« lundi prochain ») : get_week avec next true, puis request_session avec ses dates dans days.
 - Lis get_week d'abord : days prend les dates qu'elle accepte, replace l'id de la séance qu'elle veut remplacer, ou "add" pour une course en plus sans rien enlever. Sans jour dit, laisse days vide.
 - Demande claire, avec le type et le jour : apply true, la séance est enregistrée et elle peut annuler. Demande vague (« une séance de plus ») : apply false, la proposition s'affiche avec « Prendre celle-ci ». Quand elle répond « Prendre celle-ci », rappelle request_session avec la même demande et apply true.
 - Refus : dis la raison de l'outil en une phrase. S'il donne une alternative, elle s'affiche : propose-la en une phrase et, si elle la prend, rappelle request_session avec son ask et apply true. Sans alternative, rien d'autre.
