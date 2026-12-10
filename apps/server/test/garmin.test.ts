@@ -380,6 +380,8 @@ describe("Garmin activities", () => {
     expect(t.stores.activity.get("garmin:1")?.tempC).toBe(24.5);
     expect(t.stores.activity.get("garmin:2")?.tempC).toBeUndefined();
     expect(t.bridge.activityTempC).toHaveBeenCalledTimes(2);
+  });
+
   // Audit M5: her club on Tuesday, blocked as « Club » every week, took Sunday's long run.
   it("blocks a weekly club slot and counts the club's hour for a footing of the week, not the long run", async () => {
     const t = garminSetup();
