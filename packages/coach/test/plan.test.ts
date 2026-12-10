@@ -170,10 +170,11 @@ describe("two hard runs a week at most (P11, P-40)", () => {
     expect(other?.template[0]).toBe("SPE");
   });
 
-  it("never builds three hard runs, a long run with a race-pace block counted", () => {
+  it("never builds three hard runs, a long run with a race-pace block or a marathon-pace finish counted (P-48)", () => {
     for (const w of plan.weeks) {
       const s = buildWeek(w, { paces: P40, distM: 21097.5, longest30dMin: 200, racePaceSKm: 313 });
-      const longBlock = s.some((x) => x.type === "L" && x.steps.some((st) => st.zone === "race"));
+      const fast = (z: string | undefined): boolean => z === "race" || z === "M";
+      const longBlock = s.some((x) => x.type === "L" && x.steps.some((st) => fast(st.zone)));
       expect(w.template.filter((t) => hardSlots.includes(t)).length + Number(longBlock)).toBeLessThanOrEqual(2);
     }
   });
@@ -452,10 +453,10 @@ describe("buildWeek", () => {
     });
 
     it("never takes a footing under 30 min: the long run gets only what is left (b)", () => {
-      const s = buildWeek({ ...spe, volumeMin: 150 }, { ...semi, longest30dMin: 70 });
+      const s = buildWeek({ ...spe, volumeMin: 145 }, { ...semi, longest30dMin: 70 });
       const q = s.find((x) => x.type === "T")?.durMin ?? 0;
       expect(s.find((x) => x.type === "E")?.durMin).toBe(30);
-      expect(longOf(s)).toBeCloseTo(150 - q - 30, 0);
+      expect(longOf(s)).toBeCloseTo(145 - q - 30, 0);
       expect(longOf(s)).toBeGreaterThan(70);
     });
 
@@ -468,7 +469,7 @@ describe("buildWeek", () => {
       expect(longOf(buildWeek(spe, { ...ctx90, distM: 10000, longest30dMin: 66 }))).toBeCloseTo(share, 0);
     });
 
-    it("caps a test week's footing at 3/4 of the final long run, not of its share (P15, P-47)", () => {
+    it("caps a test week's footing at 3/4 of the final long run, not of its share (P15, P-49)", () => {
       // Anna's S15: a test, a footing, a long run grown to 90 min; the footing kept 54 (3/4 of 72), 161 min for 181.
       const s = buildWeek({ ...spe, template: ["TEST", "E", "L"] }, { ...semi, longest30dMin: 82 });
       expect(longOf(s)).toBe(90);

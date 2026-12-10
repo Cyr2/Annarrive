@@ -825,11 +825,14 @@ const withStrides = (s: Session): boolean =>
 /** P12: strides each week from development on, but 3 runs a week keep one session with fast parts (P13). */
 const stridesDue = (w: WeekLog): boolean => /^(dev|spe)/.test(w.phase) && runs(w).length >= 4;
 
+/** P12: 20 min of threshold, 10 % of the planned week when that is less (Daniels), never under 15 (McMillan). */
+const tFloor = (w: WeekLog): number => Math.max(15, Math.min(20, Math.round(0.1 * w.planMin)));
+
 /** Daniels' doses: threshold at most 10 % of the week, I at least 12 min; P9: a deload's race pace a reminder. */
 function doses(j: Judge, r: RunLog, w: WeekLog, uncapped: boolean): void {
   const p = daniels(w.vdotStart);
-  // Daniels: one threshold session at most 10 % of the week's distance, 20 min at least (P12 floor).
-  const tCap = Math.max(20, (0.1 * minutes(runs(w)) * p.E) / p.T);
+  // Daniels: one threshold session at most 10 % of the week's distance, P12's floor at least.
+  const tCap = Math.max(tFloor(w), (0.1 * minutes(runs(w)) * p.E) / p.T);
   for (const s of runs(w).filter((x) => x.type === "T" || x.type === "CRUISE"))
     j.check(workAt(s, "T") <= tCap + 1, () => ({
       week: w.week,
@@ -894,13 +897,16 @@ function content(r: RunLog): Criterion {
       runs(w).some((o) => o !== x && (QUALITY.includes(o.type) || o.steps.some((st) => st.zone === "race")));
     for (const s of runs(w).filter(
       (x) => uncapped && isLoad(w) && (x.type === "T" || x.type === "CRUISE") && others(x),
-    ))
-      j.check(workAt(s, "T") >= 19.5, () => ({
+    )) {
+      // Cruise fractions that do not divide a floor under 20 round down, to 15 at least (P12).
+      const least = s.type === "CRUISE" && tFloor(w) < 20 ? 15 : tFloor(w);
+      j.check(workAt(s, "T") >= least - 0.5, () => ({
         week: w.week,
         rule: "P12 / P16",
-        detail: `${s.type} de ${r0(workAt(s, "T"))} min au seuil (au moins 20)`,
+        detail: `${s.type} de ${r0(workAt(s, "T"))} min au seuil (au moins ${least})`,
         severity: "majeure",
       }));
+    }
     doses(j, r, w, uncapped);
     if (stridesDue(w))
       j.check(runs(w).some(withStrides), () => ({

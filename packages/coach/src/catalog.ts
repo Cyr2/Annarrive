@@ -169,11 +169,14 @@ const FINISH_RPE = 5;
 export const longBlock = (c: Pick<BuildCtx, "phase" | "distM" | "progressionStep" | "deload">): boolean =>
   c.distM >= 21097.5 && c.deload !== true && c.phase === "spe" && c.progressionStep % 2 === 0;
 
+/** P12: in development, one long run in two (odd load weeks) finishes at marathon pace, never in a deload (P9). */
+export const longFinish = (c: Pick<BuildCtx, "phase" | "distM" | "progressionStep" | "deload">): boolean =>
+  c.distM >= 21097.5 && c.deload !== true && c.phase === "dev" && c.progressionStep % 2 === 1;
+
 function longRun(c: BuildCtx): Step[] {
   const dur = Math.floor(c.durMin ?? 90);
-  if (c.distM < 21097.5 || c.deload) return easyRun("L", dur, c);
   // P12: in development, one long run in two finishes at marathon pace (fast finish, McMillan).
-  if (c.phase === "dev" && c.progressionStep % 2 === 1) {
+  if (longFinish(c)) {
     const finish = dur >= 75 ? LONG_FINISH_MIN : FINISH_MIN;
     return [step("work", dur - finish, "E", c.paces, RPE.L), step("work", finish, "M", c.paces, FINISH_RPE)];
   }
@@ -193,9 +196,12 @@ function longRun(c: BuildCtx): Step[] {
  * 10 % of the week's distance: Pfitzinger's 40 (22 + 18) comes with a week big enough for it.
  */
 export const T_FLOOR = 20;
+const T_MIN = 15;
 const T_MAX = 40;
+/** P12: in a small week the floor gives way to Daniels' 10 % of the week, never under McMillan's 15 min. */
+const tFloor = (c: BuildCtx): number => Math.max(T_MIN, Math.min(T_FLOOR, Math.round(0.1 * c.weeklyMin)));
 const thresholdTarget = (c: BuildCtx): number =>
-  Math.min(T_MAX, T_FLOOR + 5 * c.progressionStep, Math.max(T_FLOOR, minutesAt(0.1 * weeklyKm(c), c.paces.T)));
+  Math.min(T_MAX, tFloor(c) + 5 * c.progressionStep, Math.max(tFloor(c), minutesAt(0.1 * weeklyKm(c), c.paces.T)));
 
 function threshold(c: BuildCtx): Step[] {
   return [step("work", Math.floor(thresholdTarget(c)), "T", c.paces, RPE.T)];
@@ -215,7 +221,9 @@ function cruise(c: BuildCtx): Step[] {
     CRUISE_FRACTIONS[c.progressionStep % CRUISE_FRACTIONS.length] ?? 5,
     Math.floor(thresholdTarget(c) / 2),
   );
-  const reps = Math.max(Math.ceil(T_FLOOR / frac), Math.floor(thresholdTarget(c) / frac));
+  // Under a 20 min floor, fractions that do not divide it round down, never under 15 min (P12).
+  const least = tFloor(c) < T_FLOOR ? T_MIN : T_FLOOR;
+  const reps = Math.max(Math.ceil(least / frac), Math.floor(thresholdTarget(c) / frac));
   return intervals(reps, frac, "T", c.paces, RPE.CRUISE, Math.round(frac / 5));
 }
 
