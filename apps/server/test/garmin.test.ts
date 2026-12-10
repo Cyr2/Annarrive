@@ -363,6 +363,23 @@ describe("Garmin activities", () => {
     expect(t.services.plan.today().toConfirm?.id).toBe("mon");
   });
 
+  // Audit m14: tempC was never filled, so « hors chaleur » (F9, F15, RC4, RC14 to RC18) read every run.
+  it("stores the air temperature Connect gives for a new run, read once, none when it has none", async () => {
+    const t = garminSetup();
+    t.bridge.recentActivities.mockResolvedValue([
+      garminRun(1, "2026-11-15 18:00:00"),
+      garminRun(2, "2026-11-15 07:00:00"),
+    ]);
+    t.bridge.activityTempC.mockImplementation(async (id) => (id === 1 ? 24.5 : null));
+
+    await t.garmin.syncActivities();
+    await t.garmin.syncActivities();
+
+    expect(t.stores.activity.get("garmin:1")?.tempC).toBe(24.5);
+    expect(t.stores.activity.get("garmin:2")?.tempC).toBeUndefined();
+    expect(t.bridge.activityTempC).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps a run no session of its week stands for as a run in more", async () => {
     const t = garminSetup();
     t.stores.fitnessEstimate.put({ id: "2026-11-01", date: "2026-11-01", vdot: 40, source: "test" });

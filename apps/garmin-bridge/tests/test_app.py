@@ -120,6 +120,15 @@ def test_laps(garmin):
     assert response.json() == [{"durationS": 200.0, "distanceM": 800.0, "avgSpeedMps": None, "avgHr": None}]
 
 
+def test_weather_in_celsius_or_none(garmin):
+    garmin.get_activity_weather.return_value = {"temp": 77, "apparentTemp": 79, "relativeHumidity": 60}
+    response = client.get("/activities/42/weather", headers=AUTH)
+    garmin.get_activity_weather.assert_called_once_with("42")
+    assert response.json() == {"tempC": 25.0}
+    garmin.get_activity_weather.return_value = None
+    assert client.get("/activities/42/weather", headers=AUTH).json() == {"tempC": None}
+
+
 def test_daily_signals_with_everything(garmin):
     garmin.get_user_summary.return_value = {
         "restingHeartRate": 52,

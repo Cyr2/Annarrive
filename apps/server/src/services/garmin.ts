@@ -158,9 +158,19 @@ export class GarminService {
   /** Garmin's run with what the app keeps of it: her answers, its laps (read once), the goal race mark. */
   async #store(run: Activity, stored: Activity | undefined, sessionId: string | undefined): Promise<Activity> {
     const laps = stored?.laps ?? (await this.#laps(run.id));
+    // Read once, with the run: F9, F15, RC4 and RC14 to RC18 leave a run in the heat (> 20 °C) out of their readings.
+    const tempC = stored ? stored.tempC : await this.#tempC(run.id);
     // RR1: the goal race, marked once, so the easy weeks after it outlive the goal (MA6).
     const isRace = stored?.isRace ?? (run.isRace || this.#review?.isGoalRace(run) || undefined);
-    const doc = { ...run, answeredFeel: stored?.answeredFeel, setAside: stored?.setAside, sessionId, laps, isRace };
+    const doc = {
+      ...run,
+      answeredFeel: stored?.answeredFeel,
+      setAside: stored?.setAside,
+      sessionId,
+      laps,
+      isRace,
+      tempC,
+    };
     this.#stores.activity.put(doc);
     return doc;
   }
@@ -241,6 +251,16 @@ export class GarminService {
   async #laps(runId: string): Promise<Activity["laps"]> {
     try {
       return toLaps(await this.#bridge.activityLaps(Number(runId.replace("garmin:", ""))));
+    } catch (error) {
+      if (stopsSync(error)) throw error;
+      return undefined;
+    }
+  }
+
+  /** The air temperature Connect gives for the run; undefined without one, or when the bridge fails. */
+  async #tempC(runId: string): Promise<number | undefined> {
+    try {
+      return (await this.#bridge.activityTempC(Number(runId.replace("garmin:", "")))) ?? undefined;
     } catch (error) {
       if (stopsSync(error)) throw error;
       return undefined;

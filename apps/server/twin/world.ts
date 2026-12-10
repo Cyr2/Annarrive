@@ -93,6 +93,8 @@ export class FakeGarmin {
           .sort((a, b) => (b.startTimeLocal ?? "").localeCompare(a.startTimeLocal ?? ""))
           .slice(start, start + limit),
       activityLaps: async (id) => this.laps.get(id) ?? [],
+      // Winter in Paris: never hot enough to leave a reading out (F9, RC14).
+      activityTempC: async () => 8,
       dailySignals: async (date) => ({
         date,
         sleepS: 27_000,
