@@ -58,6 +58,19 @@ describe("Reggie's eval scenarios", () => {
 });
 
 describe("grade", () => {
+  it("compares an array input as a whole and never reads a reassurance as guilt", () => {
+    const asked = reply("J'ai ajouté un footing mardi 24 à 18 h.", [
+      { name: "get_week", input: { next: true } },
+      { name: "request_session", input: { type: "E", days: ["2026-11-24"], apply: true } },
+    ]);
+    expect(grade(scenario("seance-mardi-prochain"), asked)).toEqual({ pass: true, reasons: [] });
+    const skipped = reply("J'ai passé ton seuil de jeudi 19 : tu n'as pas à le rattraper.", [
+      { name: "get_week", input: {} },
+      { name: "skip_session", input: { id: "thu-tempo" } },
+    ]);
+    expect(grade(scenario("passer-seance"), skipped).reasons).not.toContain("style : culpabilisation");
+  });
+
   it("passes a reply with the expected calls and clean text", () => {
     expect(grade(scenario("douleur-mollet-3"), goodCalf)).toEqual({ pass: true, reasons: [] });
   });
