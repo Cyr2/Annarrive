@@ -27,7 +27,6 @@ const run = (id: string, start: string, type: PlannedSession["type"], steps: Ste
   status: "planned",
   manual: false,
   frozen: false,
-  pilot: "pace",
 });
 
 export const BASE_WEEK: PlannedSession[] = [

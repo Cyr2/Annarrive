@@ -146,7 +146,7 @@ export function adaptForHealth(s: Session, health: Health, date: string, p: Pace
       return toEasy(s, coldMin(s.durMin));
     case "pain":
       if (date > (health.until ?? health.since)) return s;
-      return toEasy(s, Math.min(s.durMin, health.level >= 4 ? 20 : 40), "rpe");
+      return toEasy(s, Math.min(s.durMin, health.level >= 4 ? 20 : 40));
     case "recovering":
       // Graduated return (Elliott 2020; research 03 §11.2): light runs, then moderate ones, each for 48 h or more.
       if (date < health.easyUntil) return toEasy(s, Math.floor(Math.min(0.5 * s.durMin, 30)));

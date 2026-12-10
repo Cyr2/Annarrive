@@ -638,7 +638,7 @@ describe("coach adapter: Anna's actions", () => {
 
     expect(pain.warnings[0]).toContain("Repos ou vélo");
     expect(t.services.plan.health()).toMatchObject({ kind: "pain", level: 5, where: "genou" });
-    expect(t.stores.plannedSession.get("tonight")).toMatchObject({ type: "E", durMin: 20, pilot: "rpe" });
+    expect(t.stores.plannedSession.get("tonight")).toMatchObject({ type: "E", durMin: 20 });
   });
 
   it("follows a new timetable and moves the run a class now covers", async () => {

@@ -346,7 +346,7 @@ export function observedHrMax(runs: { maxHr: number; avgHr?: number }[]): number
   return credible ? top.maxHr : next.maxHr;
 }
 
-/** F12. Null when neither age nor heart rate is known: pilot by RPE. */
+/** F12. Null when neither age nor heart rate is known: no heart-rate zones. */
 export function hrMax(
   observedMax12m: number | undefined,
   age: number | undefined,
@@ -413,11 +413,4 @@ export function hrPaceModel(segments: Segment[]): { a: number; b: number } | nul
   });
   const b = median(slopes);
   return { a: median(ok.map((s) => s.hr - b * s.vMpm)), b };
-}
-
-/** F16. Conditions can only move toward a more conservative pilot. */
-export function pilotFor(type: RunType, adverse = false): "pace" | "hr" | "rpe" {
-  if (type === "E" || type === "RECUP" || type === "L") return "hr";
-  if (type === "T" || type === "CRUISE" || type === "SPE" || type === "I") return adverse ? "hr" : "pace";
-  return "rpe";
 }

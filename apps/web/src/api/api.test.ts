@@ -35,7 +35,6 @@ const SESSION: SessionView = {
   status: "planned",
   manual: false,
   frozen: false,
-  pilot: "pace",
   watch: "failed",
 };
 const CLASS: CalendarEvent = {
@@ -516,7 +515,6 @@ describe("http client, reading", () => {
       status: "planned",
       manual: false,
       frozen: false,
-      pilot: "rpe",
       watch: null,
     });
     const e = { paceSKm: [325, 389] as [number, number], rpe: 3 };

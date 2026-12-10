@@ -63,7 +63,6 @@ export const plannedSessionSchema = z.object({
   status: z.enum(["planned", "done", "missed", "skipped", "cancelled"]),
   manual: z.boolean(),
   frozen: z.boolean(),
-  pilot: z.enum(["pace", "hr", "rpe"]),
 });
 export type PlannedSession = z.infer<typeof plannedSessionSchema>;
 

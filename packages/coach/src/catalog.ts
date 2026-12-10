@@ -1,4 +1,4 @@
-import { fractionF, paces, pilotFor, speedForVo2, vdot, vo2 } from "./fitness.ts";
+import { fractionF, paces, speedForVo2, vdot, vo2 } from "./fitness.ts";
 import type { Feel, Paces, PaceZone, Phase, RunType, Session, Step } from "./types.ts";
 
 const WARMUP_MIN = 15;
@@ -113,7 +113,6 @@ export function makeSession(type: RunType, steps: Step[], base: Partial<Session>
     steps,
     durMin: 0,
     rpeTarget: RPE[type],
-    pilot: pilotFor(type),
   };
   return withSteps(session, steps);
 }
@@ -451,13 +450,13 @@ function raceEasyPace(s: Session): [number, number] | undefined {
 }
 
 /** Easy continuous run replacing `s` at the same moment, never above its RPE (EV3, EV5, EV10, EV11, A4). */
-export function toEasy(s: Session, durMin: number, pilot?: Session["pilot"], maxRpe = RPE.E): Session {
+export function toEasy(s: Session, durMin: number, maxRpe = RPE.E): Session {
   const type = s.type === "RECUP" ? "RECUP" : "E";
   const rpe = Math.min(maxRpe, s.rpeTarget);
   const pace = s.steps.find((st) => st.zone === "E")?.target.paceSKm ?? raceEasyPace(s);
   const work: Step = { kind: "work", durMin, zone: "E", target: { ...(pace ? { paceSKm: pace } : {}), rpe } };
   const easy = makeSession(type, [work], { ...s, durMin: 0 });
-  return { ...easy, rpeTarget: rpe, pilot: pilot ?? easy.pilot };
+  return { ...easy, rpeTarget: rpe };
 }
 
 /** Scales a session: fractions × f (floor, min 2) or the continuous part × f rounded to `roundTo` min. */
