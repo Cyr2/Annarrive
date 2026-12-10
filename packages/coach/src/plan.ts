@@ -1,7 +1,7 @@
 import { buildSession, EASY_TO_LONG, longBlock, MAX_E, STRIDES_MIN, scaleSession, taperSession } from "./catalog.ts";
 import { addDays, daysBetween, mondayOf, nextMonday } from "./dates.ts";
 import { predictTime } from "./fitness.ts";
-import { enforceDistribution, longShare, resize, trimTo } from "./guards.ts";
+import { enforceDistribution, longShare, resize, trimEasy, trimTo } from "./guards.ts";
 import { recoveryShare } from "./maintenance.ts";
 import type { Activity, GoalDistance, Paces, Phase, RunType, Session, Warning } from "./types.ts";
 
@@ -437,21 +437,29 @@ export function buildWeek(week: PlanWeek, ctx: WeekCtx): Session[] {
   // P9's L × 0.75 is already in a deload week's volume (× 0.75): applying it again would halve the long run.
   const load = !week.deload && week.phase !== "taper";
   const kept = longRunMin(runsPerWeek, week.volumeMin, ctx.distM, ctx.longest30dMin, load, ctx.spikeRefMin);
-  // P14: a specific long run is first sized at its share, then grows from the footings (`longerLong`).
-  const specific = load && week.phase === "spe" && !shortRace;
-  const lMin = specific ? longRunMin(runsPerWeek, week.volumeMin, ctx.distM, ctx.longest30dMin) : kept;
   let qCount = 0;
-  const fixed = week.template.map((slot, i): Session | null => {
-    const id = `${week.monday}-${i}`;
-    // A1: for 5 and 10 km, Q1 is placed before L.
-    if (slot === "L")
-      return { ...buildSession("L", { ...base, durMin: lMin, ...withRace(ctx) }), id, priority: shortRace ? 2 : 1 };
-    if (slot === "E" || slot === "RECUP" || slot === "E+strides" || slot === "E+sprints") return null;
+  const qs = week.template.map((slot, i): Session | null => {
+    if (slot === "L" || slot === "E" || slot === "RECUP" || slot === "E+strides" || slot === "E+sprints") return null;
     qCount++;
     const priority: Session["priority"] = qCount === 1 ? (shortRace ? 1 : 2) : 3;
-    return { ...sizeQ(slot, buildSession(slot, { ...base, ...withRace(ctx) })), id, priority };
+    return { ...sizeQ(slot, buildSession(slot, { ...base, ...withRace(ctx) })), id: `${week.monday}-${i}`, priority };
   });
+  const qMin = qs.reduce((sum, s) => sum + (s?.durMin ?? 0), 0);
   const easySlots = week.template.filter((s) => s === "E" || s === "RECUP" || s === "E+strides" || s === "E+sprints");
+  // P14: a specific long run grows toward 90 min with the footings' minutes down to their floor (30 and 20 min).
+  const floors = easySlots.reduce((sum, s) => sum + (s === "RECUP" ? MIN_RECUP : MIN_E), 0);
+  const room = Math.floor(Math.min(specificLongMin(week, ctx), week.volumeMin - qMin - floors));
+  const lMin = Math.max(kept, room);
+  // A1: for 5 and 10 km, Q1 is placed before L.
+  const fixed = week.template.map((slot, i): Session | null =>
+    slot === "L"
+      ? {
+          ...buildSession("L", { ...base, durMin: lMin, ...withRace(ctx) }),
+          id: `${week.monday}-${i}`,
+          priority: shortRace ? 2 : 1,
+        }
+      : (qs[i] ?? null),
+  );
   const left = Math.max(0, week.volumeMin - fixed.reduce((sum, s) => sum + (s?.durMin ?? 0), 0));
   const share = easySlots.length ? left / easySlots.length : 0;
   const recup = Math.min(40, Math.max(20, Math.min(share, 0.6 * Math.max(30, share))));
@@ -472,34 +480,37 @@ export function buildWeek(week: PlanWeek, ctx: WeekCtx): Session[] {
   if (week.phase === "taper") return trimTo(spread, week.volumeMin, "P18").week;
   // P9: so is a deload's volume; a race-pace block sized on distance must not make it a load week in disguise.
   if (week.deload) return trimTo(spread, week.volumeMin, "P9").week;
-  if (!specific) return spread;
-  const target = Math.min(SPECIFIC_LONG, SPIKE * (ctx.spikeRefMin ?? ctx.longest30dMin));
-  return longerLong(spread, target, kept, (durMin) => buildSession("L", { ...base, durMin, ...withRace(ctx) }));
+  const target = specificLongMin(week, ctx);
+  // The footings never carry a race-pace block's surplus past the week's volume (P14 takes the week as planned).
+  return target > 0 ? trimEasy(longerLong(spread, target), week.volumeMin, "P14").week : spread;
+}
+
+/** P14: the minutes P16 moved from a Q to a footing go on to the specific long run, footings kept at their floor. */
+function longerLong(week: Session[], target: number): Session[] {
+  const long = week.find((s) => s.type === "L");
+  const floor = (s: Session): number => (s.type === "E" ? MIN_E : s.type === "RECUP" ? MIN_RECUP : s.durMin);
+  const spare = week.reduce((sum, s) => sum + Math.max(0, s.durMin - floor(s)), 0);
+  let owed = long ? Math.floor(Math.min(target - long.durMin, spare)) : 0;
+  if (!long || owed <= 0) return week;
+  const grown = resize(long, long.durMin + owed);
+  return week.map((s) => {
+    if (s.id === long.id) return grown;
+    const take = Math.min(owed, Math.max(0, s.durMin - floor(s)));
+    owed -= take;
+    return take > 0 ? resize(s, s.durMin - take) : s;
+  });
 }
 
 /**
- * P14: in a half or a marathon's specific load weeks the long run grows toward 90 min (research 02 §4.3; Runna: 16
- * then 18 km at 3 runs), by G1's 10 % a week, with minutes taken from the footings (E, then RECUP) down to their
- * floor: the week's volume and its Q stay as they are. Never under `kept`, the long run she already runs.
+ * P14: the long run a half or a marathon's specific load week grows toward, 90 min (research 02 §4.3; Runna: 16 then
+ * 18 km at 3 runs) by G1's 10 % a week; 0 in any other week. G2b keeps it until nothing else can give.
  */
-function longerLong(week: Session[], target: number, kept: number, build: (durMin: number) => Session): Session[] {
-  const long = week.find((s) => s.type === "L");
-  const floor = (s: Session): number => (s.type === "E" ? MIN_E : s.type === "RECUP" ? MIN_RECUP : s.durMin);
-  const easy = week
-    .filter((s) => floor(s) < s.durMin)
-    .sort((a, b) => Number(a.type === "RECUP") - Number(b.type === "RECUP") || b.durMin - a.durMin);
-  const spare = easy.reduce((sum, s) => sum + s.durMin - floor(s), 0);
-  const give = long ? Math.max(kept - long.durMin, Math.floor(Math.min(target - long.durMin, spare))) : 0;
-  if (!long || give <= 0) return week;
-  const grown = { ...build(long.durMin + give), id: long.id, priority: long.priority };
-  let owed = grown.durMin - long.durMin;
-  const cut = new Map<string, Session>();
-  for (const s of easy) {
-    const take = Math.min(owed, s.durMin - floor(s));
-    if (take > 0) cut.set(s.id, resize(s, s.durMin - take));
-    owed -= take;
-  }
-  return week.map((s) => (s.id === long.id ? grown : (cut.get(s.id) ?? s)));
+export function specificLongMin(
+  week: Pick<PlanWeek, "phase" | "deload">,
+  ctx: Pick<WeekCtx, "distM" | "longest30dMin" | "spikeRefMin">,
+): number {
+  if (week.phase !== "spe" || week.deload || ctx.distM <= 10000) return 0;
+  return Math.min(SPECIFIC_LONG, SPIKE * (ctx.spikeRefMin ?? ctx.longest30dMin));
 }
 
 const withRace = (ctx: WeekCtx): { racePaceSKm?: number } => (ctx.racePaceSKm ? { racePaceSKm: ctx.racePaceSKm } : {});

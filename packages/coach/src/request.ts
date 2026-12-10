@@ -5,7 +5,7 @@ import { paces } from "./fitness.ts";
 import { trimEasy } from "./guards.ts";
 import { maintenanceVolume } from "./maintenance.ts";
 import { bestSlotOn, checkHard, slotAt } from "./placement.ts";
-import { L_MAX, longRunMin } from "./plan.ts";
+import { L_MAX, longRunMin, specificLongMin } from "./plan.ts";
 import type { Change, Health, Paces, Session, Warning, WeekState } from "./types.ts";
 import { pastWeeks, spikeRef, type WeekFrame, type WeekRequest, weekFrame } from "./week.ts";
 
@@ -119,7 +119,9 @@ function frameOf(input: RequestInput, monday: string, p: Paces): Frame {
       deload: week.deload,
       ...(ctx.racePaceSKm ? { racePaceSKm: ctx.racePaceSKm } : {}),
     };
-    const plannedL = longRunMin(runs, week.volumeMin, ctx.distM, ctx.longest30dMin, false, ctx.spikeRefMin);
+    // P14: in a specific load week, the long run the plan grows toward (90 min, G1 bound).
+    const share = longRunMin(runs, week.volumeMin, ctx.distM, ctx.longest30dMin, false, ctx.spikeRefMin);
+    const plannedL = Math.max(share, specificLongMin(week, ctx));
     return { frame, ctx: base, lMax: Math.min(L_MAX[ctx.distM], spike), plannedL };
   }
   const weeklyMin = frame.kind === "afterRace" ? frame.usualMin : maintenanceVolume(frame.history8w);
