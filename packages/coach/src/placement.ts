@@ -261,6 +261,18 @@ function habitPenalties(session: Session, slot: Slot, week: WeekState): Item[] {
   return items;
 }
 
+/**
+ * S14: the race week's footing goes the day or two before the race, the shakeout of Pfitzinger's and Runna's race
+ * weeks, unless another run is already there: three days without running before it left her legs heavy.
+ */
+function farFromRace(day: string, runs: Session[]): boolean {
+  const race = runs.find((r) => r.type === "RACE");
+  if (!race) return false;
+  const before = daysBetween(day, race.start);
+  const shakeout = runs.some((r) => r.type !== "RACE" && [1, 2].includes(daysBetween(r.start, race.start)));
+  return before > 2 && before <= 6 && !shakeout;
+}
+
 function spreadPenalties(hard: boolean, slot: Slot, week: WeekState, runs: Session[]): Item[] {
   const items: Item[] = [];
   const day = dateOf(slot.start);
@@ -273,6 +285,7 @@ function spreadPenalties(hard: boolean, slot: Slot, week: WeekState, runs: Sessi
   // Per neighbouring run: a run between two others costs twice, so the week spreads instead of bunching.
   const neighbours = runs.filter((r) => Math.abs(daysBetween(r.start, day)) === 1).length;
   if (neighbours > 0) items.push({ id: "S13", pts: 5 * neighbours });
+  if (!hard && farFromRace(day, runs)) items.push({ id: "S14", pts: 20 });
   const start = toMin(slot.start);
   const otherStrength = week.cal.filter((e) => e.kind === "strength" && e.legs === false);
   if (hard && otherStrength.some((e) => start - toMin(e.end) >= 0 && start - toMin(e.end) < 180)) {
@@ -285,7 +298,7 @@ function spreadPenalties(hard: boolean, slot: Slot, week: WeekState, runs: Sessi
   return items;
 }
 
-/** S1 to S12. */
+/** S1 to S14. */
 export function softPenalty(session: Session, slot: Slot, week: WeekState): { total: number; items: Item[] } {
   const hard = isHard(session);
   const lateEvening = toMin(slot.end) > dayStart(slot.start) + bedMin(week.settings) - 240;
@@ -657,6 +670,7 @@ const SOFT_REASONS: Record<string, string> = {
   S11: "peu après ta muscu",
   S12: "proche d'une autre séance dure",
   S13: "la veille ou le lendemain d'une autre course",
+  S14: "plus de 2 jours avant ta course",
 };
 
 const dayPart = (iso: string): string => {
