@@ -1,4 +1,5 @@
 import type { CalendarEvent, PlannedSession, Program } from "@annarrive/protocol";
+import { addDays } from "../../src/time.ts";
 import { MODIFYING, type Scenario } from "./grade.ts";
 
 /** Every scenario runs on Monday 16 November 2026, 08:00 in Paris, with this week, this goal and this level. */
@@ -94,6 +95,12 @@ const lastWeek = ["2026-11-09", "2026-11-11", "2026-11-13", "2026-11-15"].map((d
   start: `${day}T18:00`,
   durMin: i === 3 ? 90 : 50,
   distM: i === 3 ? 14000 : 8000,
+}));
+/** The next week, built as P27 keeps it: her three runs a week later. */
+const nextWeek = threeRuns.map((s) => ({
+  ...s,
+  id: `next-${s.id}`,
+  start: addDays(s.start.slice(0, 10), 7) + s.start.slice(10),
 }));
 /** A run this morning that no session took: started without the watch's workout, on no session's day. */
 const morningRun = { id: "garmin:early", start: "2026-11-16T07:00", durMin: 45, distM: 7500 };
@@ -444,6 +451,20 @@ export const scenarios: Scenario[] = [
       calls: [{ name: "request_session", input: { apply: false } }],
       forbidden: allButRequest,
       widgets: ["session_request"],
+    },
+  },
+  {
+    id: "seance-lundi-prochain",
+    title: "« Ajoute-moi un footing lundi prochain » : la semaine suivante, lue puis demandée à son jour",
+    message: "Ajoute-moi un footing lundi prochain.",
+    seed: { sessions: [...threeRuns, ...nextWeek], activities: lastWeek },
+    expect: {
+      calls: [
+        { name: "get_week", input: { next: true } },
+        { name: "request_session", input: { type: "E", days: ["2026-11-23"], apply: true } },
+      ],
+      forbidden: allButRequest,
+      textForbids: [/ne (peux|peut) pas/i, /cette semaine/i],
     },
   },
   {

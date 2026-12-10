@@ -21,7 +21,7 @@ import { ZodError, z } from "zod";
 import { AppError } from "../errors.ts";
 import type { FitnessService } from "../services/fitness.ts";
 import type { PlanService } from "../services/plan.ts";
-import { frenchDay, isoWeekOf } from "../time.ts";
+import { addDays, frenchDay, isoWeekOf } from "../time.ts";
 
 export const MCP_SERVER = "annarrive";
 
@@ -83,9 +83,12 @@ export function reggieTools(plan: PlanService, fitness: FitnessService, widgets:
     tool("get_today", "Séance du jour et emploi du temps d'aujourd'hui.", {}, () => run(() => plan.today())),
     tool(
       "get_week",
-      "Séances et événements d'une semaine ISO (par défaut la semaine en cours ; la suivante est déjà prévue).",
-      { week: isoWeekSchema.optional().describe("Semaine ISO, par exemple 2026-W47") },
-      ({ week }) => run(() => plan.week(week ?? isoWeekOf(plan.today().date))),
+      "Séances et événements d'une semaine ISO (par défaut la semaine en cours ; next true : la semaine prochaine, déjà prévue).",
+      {
+        week: isoWeekSchema.optional().describe("Semaine ISO, par exemple 2026-W47"),
+        next: z.boolean().optional().describe("true : la semaine prochaine (« lundi prochain »)"),
+      },
+      ({ week, next }) => run(() => plan.week(week ?? isoWeekOf(addDays(plan.todayDate(), next ? 7 : 0)))),
     ),
     tool(
       "get_program",
@@ -160,7 +163,7 @@ export function reggieTools(plan: PlanService, fitness: FitnessService, widgets:
     ),
     tool(
       "request_session",
-      "Séance à la demande : Anna demande une séance précise. type E footing, RECUP récupération, SPRINTS footing avec sprints, L sortie longue, T seuil, CRUISE seuil en fractions, I fractionné, R vitesse, SPE allure objectif, FARTLEK. days : jours acceptés (AAAA-MM-JJ, lus avec get_week ; absent : de demain à dimanche). replace : id de la séance à remplacer, \"add\" pour une course en plus. L'algorithme accepte, ajuste ou refuse avec sa raison et une alternative. apply false : montre la proposition ; apply true : l'enregistre, Annuler reste possible.",
+      "Séance à la demande : Anna demande une séance précise. type E footing, RECUP récupération, SPRINTS footing avec sprints, L sortie longue, T seuil, CRUISE seuil en fractions, I fractionné, R vitesse, SPE allure objectif, FARTLEK. days : jours acceptés (AAAA-MM-JJ, lus avec get_week ; absent : de demain à dimanche ; la semaine prochaine : ses dates, lues avec get_week next true). replace : id de la séance à remplacer, \"add\" pour une course en plus. L'algorithme accepte, ajuste ou refuse avec sa raison et une alternative. apply false : montre la proposition ; apply true : l'enregistre, Annuler reste possible.",
       { ...sessionAskSchema.shape, apply: z.boolean() },
       ({ apply, ...ask }) =>
         run(() => {
