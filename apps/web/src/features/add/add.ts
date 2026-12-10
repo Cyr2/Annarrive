@@ -56,7 +56,8 @@ export function revisionEvent(form: Form): NewEvent {
 }
 
 export function busyEvent(form: Form): NewEvent {
-  return { kind: "busy", title: form.title.trim() || "Occupée", date: form.date, start: form.start, end: form.end };
+  const title = form.title.trim() || "Occupée";
+  return { kind: "busy", title, date: form.date, start: form.start, end: form.end, repeat: form.repeat };
 }
 
 /** Whether "Ajouter" can be pressed: a day, and a time (a révision) or a span that ends after it starts. */

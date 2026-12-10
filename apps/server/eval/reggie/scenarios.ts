@@ -535,6 +535,21 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    id: "club-du-mardi",
+    title: "Son club chaque mardi : un créneau « Club » qui revient chaque semaine",
+    message: "Je cours avec mon club tous les mardis de 19 h à 20 h 30.",
+    expect: {
+      calls: [
+        {
+          name: "add_event",
+          input: { kind: "unavailable", start: "2026-11-17T19:00", end: "2026-11-17T20:30", recurrence: "weekly" },
+        },
+      ],
+      forbidden: ["request_session", "link_run", "update_setting"],
+      textForbids: [/ne (peux|peut) pas/i],
+    },
+  },
+  {
     id: "cours-annule",
     title: "Cours annulé : « Ce cours n'a pas lieu »",
     message: "Mon cours de physique de mercredi est annulé.",

@@ -215,6 +215,8 @@ export function toEvent(event: ServerEvent, date: string): CalendarEvent {
     cancelled: event.cancelled,
     // A strength session is one recurring event: its id is the template the sheets edit.
     templateId: event.kind === "strength" ? event.id : undefined,
+    // Supprimer asks which weeks only for an event that comes back (EditEvent).
+    recurring: event.recurrence !== "none" || undefined,
   };
 }
 

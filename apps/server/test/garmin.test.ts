@@ -378,6 +378,27 @@ describe("Garmin activities", () => {
     expect(t.stores.activity.get("garmin:1")?.tempC).toBe(24.5);
     expect(t.stores.activity.get("garmin:2")?.tempC).toBeUndefined();
     expect(t.bridge.activityTempC).toHaveBeenCalledTimes(2);
+  // Audit M5: her club on Tuesday, blocked as « Club » every week, took Sunday's long run.
+  it("blocks a weekly club slot and counts the club's hour for a footing of the week, not the long run", async () => {
+    const t = garminSetup();
+    t.stores.fitnessEstimate.put({ id: "2026-11-01", date: "2026-11-01", vdot: 40, source: "test" });
+    t.services.plan.createEvent({
+      kind: "unavailable",
+      title: "Club",
+      start: "2026-11-17T19:00",
+      end: "2026-11-17T20:30",
+      recurrence: "weekly",
+    });
+    expect(t.services.plan.week("2026-W48").days[1]?.events.map((e) => e.title)).toEqual(["Club"]);
+    t.stores.plannedSession.put(session("thu", "2026-11-19T18:00", { durMin: 45 }));
+    t.stores.plannedSession.put(session("sun", "2026-11-22T10:00", { type: "L", durMin: 66 }));
+    t.bridge.recentActivities.mockResolvedValue([garminRun(1, "2026-11-17 19:10:00", { durationS: 3600 })]);
+    t.setNow(new Date("2026-11-17T20:00:00Z"));
+
+    await t.garmin.syncActivities();
+
+    expect(t.stores.activity.get("garmin:1")?.sessionId).toBe("thu");
+    expect(t.stores.plannedSession.get("sun")?.status).toBe("planned");
   });
 
   it("keeps a run no session of its week stands for as a run in more", async () => {

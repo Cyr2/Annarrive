@@ -72,6 +72,7 @@ function ClassCard({ event, ...sheet }: Props) {
 function EditEvent({ event, today, ...sheet }: Props & { today: string }) {
   const apply = usePlan((s) => s.apply);
   const [draft, setDraft] = useState({ title: event.title, date: event.date, start: event.start, end: event.end });
+  const [confirm, setConfirm] = useState(false);
   const valid = Boolean(draft.date && draft.start && draft.end) && minutesOf(draft.start) < minutesOf(draft.end);
   const run = async (action: Parameters<typeof apply>[0]) => {
     if (await apply(action)) sheet.onOpenChange(false);
@@ -106,10 +107,28 @@ function EditEvent({ event, today, ...sheet }: Props & { today: string }) {
           <TextButton
             tone="danger"
             className="min-h-13 w-full"
-            onClick={() => void run((api) => api.deleteEvent(event.id, "one", event.date))}
+            onClick={() =>
+              event.recurring ? setConfirm(true) : void run((api) => api.deleteEvent(event.id, "one", event.date))
+            }
           >
             Supprimer
           </TextButton>
+          {/* A slot that comes back every week (a club, a revision) asks which weeks, as work and muscu do. */}
+          <ConfirmDialog
+            open={confirm}
+            onClose={() => setConfirm(false)}
+            title={`Supprimer ${event.title} ?`}
+            actions={[
+              {
+                label: "Cette semaine et les suivantes",
+                onClick: () => void run((api) => api.deleteEvent(event.id, "following", event.date)),
+              },
+              {
+                label: "Cette semaine seulement",
+                onClick: () => void run((api) => api.deleteEvent(event.id, "one", event.date)),
+              },
+            ]}
+          />
         </Group>
       </Section>
     </Sheet>

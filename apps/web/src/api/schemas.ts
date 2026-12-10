@@ -52,6 +52,7 @@ export const eventSchema = z.object({
   legs: z.boolean().optional(),
   cancelled: z.boolean().optional(),
   templateId: z.string().optional(),
+  recurring: z.boolean().optional(),
 });
 
 export const itemSchema = z.union([runSchema, eventSchema]);

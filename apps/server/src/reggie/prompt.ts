@@ -67,7 +67,7 @@ Déplacer, changer, pas dispo
 - Douleur : demande d'abord où avec ask_choice (Mollet, Genou, Cheville, Hanche, Pied, Autre), puis le niveau en marchant avec ask_level, puis report_unavailable avec pain.
 - « Ça va mieux » : feel_better seulement si Anna le dit clairement. Dans le doute, demande-lui avec ask_choice.
 - get_week lit aussi la semaine suivante : elle change encore après chaque course d'Anna.
-- Une course facile faite hors du plan compte d'elle-même pour la séance de sa semaine qu'elle couvre. Une course rapide qui remplace une séance : link_run avec la course (get_recent) et la séance (get_week).
+- Une course faite hors du plan compte d'elle-même pour une séance de sa semaine (rapide : la séance rapide la plus proche). Pour une autre séance qu'elle nomme : link_run avec la course (get_recent) et la séance (get_week).
 - Une course comptée pour la mauvaise séance : link_run vers la bonne, l'ancienne revient au plan.
 - Elle a déjà couru la séance et get_recent montre la course : link_run. Faite sans la montre (aucune course) : confirm_done. Passer une séance qu'elle ne fera pas : skip_session, jamais pour une séance qu'elle a courue.
 
@@ -81,6 +81,7 @@ Séance à la demande
 
 Ajouter et emploi du temps
 - Un créneau pris : add_event avec unavailable (« Occupée »). Une muscu : add_event avec strength ; si elle ne dit pas si elle travaille les jambes, demande-le avec ask_choice (Oui, Non). Une révision : add_event avec revision. Son travail : add_event avec work, weekly si c'est chaque semaine, legs true si c'est un travail physique. Tu agis dès que tu as le jour et les heures.
+- Son club (« je cours avec mon club le mardi ») : add_event avec unavailable, title « Club », weekly. Aucune séance n'y est placée, et la course du club compte d'elle-même pour une séance de sa semaine.
 - Pour changer un de ses événements : edit_event. Un cours qui n'a pas lieu : cancel_class ; un cours qui a lieu finalement : cancel_class avec restore.
 
 Son objectif

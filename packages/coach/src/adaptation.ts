@@ -129,10 +129,12 @@ export function feelLog(s: Session, a: Activity, feel: Feel, p: Paces, hrMax?: n
 }
 
 /**
- * EV35 (c): a fast run no session matched is the open quality session of the day before or after in its ISO week,
- * the nearest, when it lasts half of it or more (EV16). AD7: an easy run (no more than AD3's fast minutes) counts for
- * the open easy session of its ISO week that it covers: the longest, then the nearest in date. Null: a run in more
- * (AD3, AD4). Length alone is no reason to refuse: an easy 90 min is the long run done early. A missed session is
+ * EV35 (c): a fast run no session matched is the open quality session of its ISO week, the nearest, when it lasts
+ * half of it or more (EV16): a club's intervals are the week's quality run. AD7: an easy run (no more than AD3's fast
+ * minutes) counts for the open easy session of its ISO week that it covers: the longest, then the nearest in date; the
+ * long run only when the run lasts it all or no footing is left. Null: a run in more (AD3, AD4). Never across the ISO
+ * week: G2 and AD4 count a run in the week of its date. Length alone is no reason to refuse: an easy 90 min is the long
+ * run done early. A missed session is
  * open too (its run reached Garmin after the sync that missed it), but no session older than the day before the run:
  * nothing is made up (AD5).
  */
@@ -146,13 +148,13 @@ export function standsFor(st: State, run: Activity, hrMax?: number): Session | n
       dateOf(s.start) >= addDays(dateOf(run.start), -1),
   );
   if (readRun(run, paces(st.vdot), hrMax).fastMin > FAST_MIN) {
-    const quality = open.filter(
-      (s) => isHard(s) && s.type !== "L" && gap(s) <= 1 && run.durMin >= EV16_SHARE * s.durMin,
-    );
+    const quality = open.filter((s) => isHard(s) && s.type !== "L" && run.durMin >= EV16_SHARE * s.durMin);
     return quality.sort((a, b) => gap(a) - gap(b))[0] ?? null;
   }
   const covered = open.filter((s) => EASY_TYPES.includes(s.type) && run.durMin >= COVERS * s.durMin);
-  return covered.sort((a, b) => b.durMin - a.durMin || gap(a) - gap(b))[0] ?? null;
+  // A run shorter than the long run (a club's hour) takes a footing first: the long run only when none is left.
+  const short = (s: Session): number => (s.type === "L" && run.durMin < s.durMin ? 1 : 0);
+  return covered.sort((a, b) => short(a) - short(b) || b.durMin - a.durMin || gap(a) - gap(b))[0] ?? null;
 }
 
 type Step = { state: State; changes: Change[] };

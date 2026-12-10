@@ -157,14 +157,29 @@ describe("standsFor (AD7)", () => {
     expect(at(footing(`${TUE}T09:00`, 90), [long("sun", `${SUN}T10:00`, 60)])).toBe("sun");
   });
 
-  it("counts a fast run for the open quality session of the day before or after, never the long run (EV-38)", () => {
+  it("counts a fast run for the nearest open quality session of its week, never the long run (EV-38)", () => {
     const thu = `${addDays(MONDAY, 3)}T18:00`;
     expect(at(tempo(`${TUE}T18:00`), [hard("t", `${WED}T18:00`, 50)])).toBe("t");
     expect(at(tempo(`${WED}T18:00`), [hard("mon", `${MONDAY}T18:00`), hard("thu", thu)])).toBe("thu");
-    expect(at(tempo(`${TUE}T18:00`), [hard("t", thu)])).toBeNull();
+    // The club's intervals on Tuesday are the week's quality run: Thursday's is done (audit M5).
+    expect(at(tempo(`${TUE}T18:00`), [hard("t", thu)])).toBe("t");
     expect(at(tempo(`${TUE}T18:00`), [hard("t", `${WED}T18:00`, 100)])).toBeNull();
     expect(at(tempo(`${TUE}T18:00`), [long("l", `${WED}T18:00`, 60)])).toBeNull();
     expect(at(tempo(`${addDays(MONDAY, 6)}T18:00`), [hard("next", `${addDays(MONDAY, 7)}T18:00`)])).toBeNull();
+  });
+
+  // Audit M5: an hour with her club on Tuesday took Sunday's 66 min long run every week.
+  it("counts a run shorter than the long run for a footing first, the long run only when none is left (AD-15)", () => {
+    const thu = easy("thu", `${addDays(MONDAY, 3)}T18:00`, 45);
+    const sun = long("sun", `${SUN}T10:00`, 66);
+    expect(at(footing(`${TUE}T19:00`, 60), [thu, sun])).toBe("thu");
+    expect(at(footing(`${TUE}T19:00`, 60), [sun])).toBe("sun");
+    expect(at(footing(`${TUE}T19:00`, 70), [thu, sun])).toBe("sun");
+  });
+
+  // Point 10 (12/2026): G2 and AD4 count a run in the week of its date, so a Sunday run never stands for Monday's.
+  it("never counts a Sunday run for the footing of the Monday after (AD-16)", () => {
+    expect(at(footing(`${SUN}T10:00`), [easy("mon", `${addDays(MONDAY, 7)}T18:00`, 45)])).toBeNull();
   });
 
   // Audit M1 (suite): a run Garmin had after the sync that missed its session, done on another day without the
