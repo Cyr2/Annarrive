@@ -456,6 +456,7 @@ proposeMoveSlots(sessionId: string, week: WeekState, now: string): { best: SlotW
 | S11 | Muscu non jambes < 3 h avant une dure                                    | 5                    |                                  | OP     |
 | S12 | Deux dures à moins de 48 h (H4 respectée)                                | 10                   |                                  | CONS   |
 | S13 | Course la veille ou le lendemain d'une autre course (des jours de repos entre les courses quand la semaine le permet) | 5 par course voisine | dur/facile, recherche 02 §4.1 ; Runna répartit les séances | OP     |
+| S14 | Semaine de la course : un footing placé à J-3 ou avant (jusqu'à J-6) alors qu'aucune course n'est encore à J-2 ou J-1. Le footing de la semaine de course se court la veille ou l'avant-veille, sans course en plus (la fréquence reste celle de P18). Avant le 10/12/2026 : à 3 courses, Anna faisait son rappel le lundi, son footing le jeudi, puis 3 jours sans courir avant le semi | 20 | Runna (« shakeout » : 3 à 5 km faciles la veille de la course, centre d'aide) ; Pfitzinger et Latter, *Faster Road Racing*, plan semi le plus bas (footing de 25 min avec 4 accélérations la veille, transcrit dans `comparaison-aveugle/build.ts`) ; Daniels et Runna du banc de comparaison (footing à J-2) ; Bosquet 2007 (affûtage : fréquence gardée) | CONS |
 
 Toutes les pénalités : défaut à calibrer.
 
@@ -507,6 +508,7 @@ Contexte commun : `earliest` 07:00, `latestEnd` 22:30, `bedtime` 23:00, `travelM
 | PL-30 | Réglages sans course le dimanche, la L restée dimanche faute de place ; puis elle passe le footing de jeudi | la L quitte le dimanche, toujours prévue (A4 : toute action qui rend une place) |
 | PL-31 | `placeWeek` L 60 seule, un seul jour libre, jambes ce jour-là de 6:00 à 7:00 (jumeau, graine 42) | un E de 60 min ce jour-là, `relaxations` finit par A4e |
 | PL-32 | `placeWeek` L 45, `earliest` 21:00, `latestEnd` 21:30 (jumeau, graine 37) | un E de 30 min placé, `relaxations` finit par A4f |
+| PL-35 | Course dimanche 09:00, rappel lundi 17:00 (fixés), cours en semaine jusqu'à 16:30, footing de 20 min ; puis deux footings (20 et 30 min) | footing vendredi ou samedi (il tombait jeudi) ; un seul des deux footings à J-2 ou J-1 |
 | PL-34 | `placeWeek` L et Q (priorité 3), un seul jour libre (jumeau, graines 64 et 76) | la L placée ce jour-là, la Q seule laissée de côté, `warning` A4 |
 | PL-33 | `replan` A4 (après une action) : deux Q mercredi et jeudi, le reste de la semaine pris (jumeau, graine 25) | rien ne change : le passage A4 ne fait que déplacer |
 | PL-28 | `travelMin` 45, travail jeudi 14:00 à 17:00 : `checkHard` E 45 min jeudi 12:30, 12:45, 17:30, 17:45 ; puis `travelMin` 0 et travail physique : Q 60 min jeudi 12:30, E 12:30, Q 08:00 (et son `softPenalty`), Q vendredi 08:00 | `[]` ; H1 ; H1 (15 min après le travail) ; `[]` ; violation H6 « Moins d'1 h entre ta course et ton travail physique » ; `[]` ; `[]` avec S4 ; `[]` |

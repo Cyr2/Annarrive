@@ -526,6 +526,19 @@ describe("week spread (S8, S10, S13)", () => {
     expect(longDay(placeWeek(base, saturdayBusy, both, MONDAY).week.sessions)).toBe(6);
   });
 
+  it("puts the race week's footing the day or two before the race, not three days out (S14, PL-35)", () => {
+    // Anna, 3 runs, semi on Sunday: the reminder on Monday, her footing landed on Thursday, then 3 days without a run.
+    const race = { ...long("race", "2026-11-29T09:00", 105), type: "RACE" as const, frozen: true };
+    const reminder = { ...hard("q", "2026-11-23T17:00", 37), frozen: true };
+    const r = placeWeek([race, reminder, easy("e", "", 20)], classes, evenings, MONDAY).week.sessions;
+    const e = r.find((s) => s.id === "e");
+    expect(e && dayIndex(e)).toBeGreaterThanOrEqual(4);
+    // A footing already the day before leaves the other one free (4 runs).
+    const two = placeWeek([race, reminder, easy("e", "", 20), easy("f", "", 30)], classes, evenings, MONDAY);
+    const late = two.week.sessions.filter((s) => s.type === "E").map(dayIndex);
+    expect(late.filter((d) => d >= 4)).toHaveLength(1);
+  });
+
   // Audit onboarding 5: Mon, Tue, Wed then Sat, every run at 7:00, for this profile with her classes linked.
   it("spreads four runs of a student with three muscu sessions, one of them legs (PL-19)", () => {
     const cal = [
