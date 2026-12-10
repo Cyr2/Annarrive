@@ -19,7 +19,7 @@ import {
   fitnessHistory,
   type ProposalDraft,
 } from "./coach-port.ts";
-import type { Activity } from "./storage/stores.ts";
+import type { Activity, FitnessEstimate } from "./storage/stores.ts";
 import { addDays, dateOf, mondayOf } from "./time.ts";
 
 // ---------- Shapes: the stored documents on one side, the coach types on the other ----------
@@ -86,6 +86,10 @@ function toState(st: CoachState, monday: string, all = false): State {
     ...(st.fitness ? { vdotChangedOn: st.fitness.date } : {}),
   };
 }
+
+/** RC23: the day of her last level change of a point or more, the level in hand included. */
+const levelSince = (st: CoachState, fitness: FitnessEstimate): string =>
+  coach.levelSince([...(st.levels ?? []), fitness]) ?? fitness.date;
 
 const placed = (sessions: Session[]): PlannedSession[] => sessions.filter((s) => s.start !== "").map(fromSession);
 
@@ -356,7 +360,7 @@ export const coachAdapter: CoachPort = {
       fitness: {
         vdot: st.fitness.vdot,
         provisional: st.fitness.provisional === true,
-        measuredOn: st.fitness.date,
+        measuredOn: levelSince(st, st.fitness),
       },
       cal: st.events.map(toCalEvent),
       kept: kept.map(toSession),
@@ -378,7 +382,11 @@ export const coachAdapter: CoachPort = {
       ...(st.program.startedOn ? { planStart: st.program.startedOn } : {}),
       settings: toSettings(st.settings, st.activities),
       history: withPlannedType(st),
-      fitness: { vdot: st.fitness.vdot, provisional: st.fitness.provisional === true, measuredOn: st.fitness.date },
+      fitness: {
+        vdot: st.fitness.vdot,
+        provisional: st.fitness.provisional === true,
+        measuredOn: levelSince(st, st.fitness),
+      },
       cal: st.events.map(toCalEvent),
       health: st.health,
       signals: signalsOf(st),
@@ -560,7 +568,17 @@ export const coachAdapter: CoachPort = {
     const tests = new Set(done.filter((d) => d.session.type === "TEST").map((d) => d.activity.id));
     const runs = st.activities.map((a) => (tests.has(a.id) ? { ...a, isTest: true } : a));
     const lthr = coach.thresholdHr(runs, coach.paces(st.fitness.vdot).T, now)?.bpm;
-    const p = coach.evaluateKeySessions(keys, st.fitness.vdot, st.fitness.date, answered(past), now, hrMax, lthr);
+    const since = levelSince(st, st.fitness);
+    const p = coach.evaluateKeySessions(
+      keys,
+      st.fitness.vdot,
+      st.fitness.date,
+      answered(past),
+      now,
+      hrMax,
+      lthr,
+      since,
+    );
     // RC16, RC18: the card says the easy pace the new level gives.
     return p && (p.ruleId === "RC16" || p.ruleId === "RC18") ? { ...p, easySKm: coach.paces(p.to).E } : p;
   },

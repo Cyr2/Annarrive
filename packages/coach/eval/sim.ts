@@ -34,6 +34,7 @@ import {
   isHard,
   type KeySession,
   type Lap,
+  levelSince,
   logFeel,
   onTimetableChange,
   type PaceZone,
@@ -116,6 +117,8 @@ type Sim = {
   vdot: number;
   provisional: boolean;
   vdotChangedOn?: string;
+  /** Her levels, oldest first, as the server stores them: RC23's clocks run from `levelSince`. */
+  levels: { date: string; vdot: number }[];
   /** Proposals she answered, for RC8 (services/fitness.ts passes the decided ones). */
   answered: PastProposal[];
   signals: DailySignal[];
@@ -411,7 +414,8 @@ function proposalAfterRun(sim: Sim, run: Activity, now: string): Proposal | null
   });
   // Like coach-adapter.ts: her threshold heart rate from her latest test or race, else her T laps (F14, NV3).
   const lthr = thresholdHr(sim.activities, paces(sim.vdot).T, now)?.bpm;
-  return evaluateKeySessions(done, sim.vdot, sim.vdotChangedOn, sim.answered, now, sim.p.hrMax, lthr);
+  const since = sim.vdotChangedOn && levelSince(sim.levels);
+  return evaluateKeySessions(done, sim.vdot, sim.vdotChangedOn, sim.answered, now, sim.p.hrMax, lthr, since);
 }
 
 /** RC5 as services/fitness.ts calls it: feels after the last change, fatigue confirmed by the mornings left out. */
@@ -440,6 +444,7 @@ function accept(sim: Sim, prop: Proposal, now: string, log: WeekLog): void {
   if (prop.kind === "vdot") {
     sim.vdot = r.state.vdot;
     sim.vdotChangedOn = dateOf(now);
+    sim.levels.push({ date: dateOf(now), vdot: sim.vdot });
     sim.provisional = false;
   }
 }
@@ -570,7 +575,7 @@ function build(sim: Sim, monday: string, log: WeekLog): void {
     planStart: PLAN_START,
     settings: sim.p.settings,
     history: sim.activities,
-    fitness: { vdot: sim.vdot, provisional: sim.provisional, measuredOn: sim.vdotChangedOn ?? PLAN_START },
+    fitness: { vdot: sim.vdot, provisional: sim.provisional, measuredOn: levelSince(sim.levels) ?? PLAN_START },
     cal: sim.cal,
     kept,
     prev: sim.sessions.filter(inWeek(addDays(monday, -7))),
@@ -621,6 +626,7 @@ export function simulate(p: Persona): RunLog {
     feels: [],
     vdot: initial.vdot,
     provisional: initial.status === "provisional",
+    levels: [{ date: PLAN_START, vdot: initial.vdot }],
     answered: [],
     signals: pre,
     next,

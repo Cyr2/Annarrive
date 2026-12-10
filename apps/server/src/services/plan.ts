@@ -1062,6 +1062,7 @@ export class PlanService {
       health: this.health(),
       activities: this.#stores.activity.overlapping(`${addDays(from, -HISTORY_DAYS)}T00:00`, this.#now()),
       fitness: this.#stores.fitnessEstimate.list().at(-1) ?? null,
+      levels: this.#stores.fitnessEstimate.list().map(({ date, vdot }) => ({ date, vdot })),
       feels: this.#feels(),
       signals: this.#stores.dailySignal.overlapping(
         addDays(dateOf(this.#now()), -SIGNAL_DAYS),
