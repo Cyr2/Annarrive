@@ -464,7 +464,15 @@ export function toEasy(s: Session, durMin: number, pilot?: Session["pilot"], max
 export function scaleSession(s: Session, f: number, roundTo = 1): Session {
   const reps = s.steps.find((st) => st.kind === "work" && (st.reps ?? 1) > 1)?.reps;
   if (reps !== undefined) return withReps(s, Math.floor(reps * f));
-  const main = s.steps.reduce((m, st, i) => (st.kind === "work" && st.durMin > (s.steps[m]?.durMin ?? 0) ? i : m), 0);
+  // From the first work step: a warm-up as long as the work is not the main part.
+  const first = Math.max(
+    0,
+    s.steps.findIndex((st) => st.kind === "work"),
+  );
+  const main = s.steps.reduce(
+    (m, st, i) => (st.kind === "work" && st.durMin > (s.steps[m]?.durMin ?? 0) ? i : m),
+    first,
+  );
   // A footing with sprints has no work step: all of it is easy running, so its warm-up takes the whole cut.
   const hasWork = s.steps.some((st) => st.kind === "work");
   const sized = (st: Step): Step => {

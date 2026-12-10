@@ -230,6 +230,20 @@ describe("session transforms", () => {
     expect(scaleSession(buildSession("E", ctx), 0.75, 5).durMin).toBe(35);
   });
 
+  it("cuts the work, not a warm-up as long as it, when it scales a continuous Q (C-17)", () => {
+    const t = (warm: number) =>
+      makeSession("T", [
+        { kind: "warmup", durMin: warm, zone: "E", target: { rpe: 2 } },
+        { kind: "work", durMin: 15, zone: "T", target: { rpe: 7 } },
+        { kind: "cooldown", durMin: 10, zone: "E", target: { rpe: 2 } },
+      ]);
+    for (const warm of [15, 20]) {
+      const short = scaleSession(t(warm), 2 / 3);
+      expect(short.steps[0]?.durMin).toBe(warm);
+      expect(short.steps[1]?.durMin).toBe(10);
+    }
+  });
+
   it("takes a quarter off a footing with sprints, from its warm-up, sprints kept (EV-32)", () => {
     // Parcours F7: 8 sprints in 50 min, « Plus court » took only 8 min off its warm-up (-16 %).
     const run = buildSession("E", { ...ctx, phase: "base", progressionStep: 1, durMin: 50, sprints: true });
