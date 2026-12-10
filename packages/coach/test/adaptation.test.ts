@@ -167,6 +167,19 @@ describe("standsFor (AD7)", () => {
     expect(at(tempo(`${addDays(MONDAY, 6)}T18:00`), [hard("next", `${addDays(MONDAY, 7)}T18:00`)])).toBeNull();
   });
 
+  // Audit M1 (suite): a run Garmin had after the sync that missed its session, done on another day without the
+  // watch's workout, never counted for that session.
+  it("counts a run that reached Garmin late for a missed session, never one older than the day before (AD-14)", () => {
+    const missed = (s: Session): Session => ({ ...s, status: "missed" });
+    const thu = `${addDays(MONDAY, 3)}T18:00`;
+    expect(at(footing(`${TUE}T18:00`), [missed(easy("wed", `${WED}T18:00`, 45))])).toBe("wed");
+    expect(at(tempo(`${TUE}T18:00`), [missed(hard("wed", `${WED}T18:00`, 50))])).toBe("wed");
+    expect(at(footing(`${WED}T18:00`), [missed(easy("tue", `${TUE}T18:00`, 45))])).toBe("tue");
+    // Nothing is made up (AD5): a session over for two days stays as it is, missed or still asked about.
+    expect(at(footing(thu), [missed(easy("tue", `${TUE}T18:00`, 45))])).toBeNull();
+    expect(at(footing(thu), [easy("mon", `${MONDAY}T18:00`, 45)])).toBeNull();
+  });
+
   it("leaves a hard run, a too short one, another week and quality sessions to AD3 and AD4 (AD-12)", () => {
     const wed = easy("wed", `${WED}T18:00`, 45);
     expect(at(tempo(`${TUE}T18:00`), [wed])).toBeNull();

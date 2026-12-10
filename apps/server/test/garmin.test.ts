@@ -233,6 +233,54 @@ describe("Garmin activities", () => {
     expect(t.stores.activity.get("garmin:1")?.sessionId).toBe("mon");
   });
 
+  // A run Garmin had after the sync that missed its session, run the day before without the watch's workout.
+  it("counts a run that reached Garmin late for the session a sync had missed (EV-41)", async () => {
+    const t = garminSetup();
+    t.stores.fitnessEstimate.put({ id: "2026-11-01", date: "2026-11-01", vdot: 40, source: "test" });
+    t.stores.plannedSession.put(session("tue", "2026-11-17T18:00"));
+    t.stores.plannedSession.put(session("wed", "2026-11-18T18:00"));
+    t.setNow(new Date("2026-11-19T05:00:00Z"));
+    await t.garmin.syncActivities();
+    expect(t.stores.plannedSession.get("tue")?.status).toBe("missed");
+
+    t.bridge.recentActivities.mockResolvedValue([garminRun(1, "2026-11-16 18:00:00")]);
+    await t.garmin.syncActivities();
+
+    expect(t.stores.activity.get("garmin:1")?.sessionId).toBe("tue");
+    expect(t.stores.plannedSession.get("tue")).toMatchObject({ status: "done", start: "2026-11-16T18:00" });
+  });
+
+  // On Monday the coach window starts that day: last week's sessions stayed « prévues » for good.
+  it("asks about last Sunday on Monday and marks last Saturday missed (EV-42)", async () => {
+    const t = garminSetup();
+    t.stores.plannedSession.put(session("sat", "2026-11-21T10:00"));
+    t.stores.plannedSession.put(session("sun", "2026-11-22T10:00"));
+    t.setNow(new Date("2026-11-23T07:00:00Z"));
+
+    await t.garmin.syncActivities();
+
+    expect(t.stores.plannedSession.get("sat")?.status).toBe("missed");
+    expect(t.services.plan.today().toConfirm?.id).toBe("sun");
+    t.services.plan.skipSession("sun");
+    expect(t.stores.plannedSession.get("sun")?.status).toBe("skipped");
+  });
+
+  it("never marks missed again a session she put back by undoing « Séance non faite » (EV-43)", async () => {
+    const t = garminSetup();
+    t.stores.plannedSession.put(session("mon", "2026-11-16T18:00"));
+    t.stores.plannedSession.put(session("tue", "2026-11-17T18:00"));
+    t.setNow(new Date("2026-11-18T06:00:00Z"));
+    await t.garmin.syncActivities();
+    const missed = t.stores.changeLog.list().find((e) => e.summary === "Séance non faite");
+    t.services.changes.undo(missed?.id ?? "");
+
+    await t.garmin.syncActivities();
+
+    expect(t.stores.plannedSession.get("mon")?.status).toBe("planned");
+    t.services.plan.confirmDone("tue");
+    expect(t.services.plan.today().toConfirm?.id).toBe("mon");
+  });
+
   it("keeps a run no session of its week stands for as a run in more", async () => {
     const t = garminSetup();
     t.stores.fitnessEstimate.put({ id: "2026-11-01", date: "2026-11-01", vdot: 40, source: "test" });

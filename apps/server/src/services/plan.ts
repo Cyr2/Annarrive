@@ -151,6 +151,8 @@ const MORNING_NOTE = "morning.note";
 const ADAPT_NOTE = "adapt.note";
 /** « adapt.run.garmin:12 » → the change AD3 or AD4 made for that run as one in more, taken back if it is linked later. */
 const ADAPT_RUN = "adapt.run.";
+/** The change EV16 records after a sync; undone, its sessions are never marked missed again. */
+const MISSED = "Séance non faite";
 /** The timetable link pasted at onboarding, until the profile is stored. */
 const ONBOARDING_ICS = "onboarding.icsUrl";
 /** « 2026-11-30 »: the week « Ta semaine est prête » was last sent for. */
@@ -299,11 +301,11 @@ export class PlanService {
   }
 
   /**
-   * EV17: the latest session of the window that is over, still planned and matched by no run: the app asks
-   * « Tu l'as faite ? » rather than let it vanish. shortcut: last week's sessions are no longer asked on Monday.
+   * EV17: the latest session since last Monday that is over, still planned and matched by no run: the app asks
+   * « Tu l'as faite ? » rather than let it vanish. Last week's are read too: on Monday its Sunday is still asked.
    */
   #toConfirm(now: string): SessionView | null {
-    const from = this.#windowStart();
+    const from = this.#lastMonday();
     const matched = new Set(
       this.#stores.activity.overlapping(`${from}T00:00`, now).flatMap((a) => (a.sessionId ? [a.sessionId] : [])),
     );
@@ -806,7 +808,7 @@ export class PlanService {
 
   /** EV21: « Oui, je l'ai faite » when no synced run matched the session. */
   confirmDone(id: string): ChangeResponse {
-    const before = this.coachState();
+    const before = this.#withLastWeek(this.coachState());
     this.#upcoming(before, id);
     const result = this.#coach.confirmDone(before, id, this.#now());
     return this.#commit("Séance faite", [], before, result, undefined, "rebuild");
@@ -814,23 +816,41 @@ export class PlanService {
 
   /** EV21: « Passer cette séance » or « Non, je l'ai sautée »: skipped, never made up. */
   skipSession(id: string): ChangeResponse {
-    const before = this.coachState();
+    const before = this.#withLastWeek(this.coachState());
     this.#upcoming(before, id);
     const result = this.#coach.skipSession(before, id, this.#now());
     return this.#commit("Séance sautée", [], before, result, undefined, "rebuild");
   }
 
   /**
-   * EV16 right after a sync: the sessions of the days over that no run counted for are missed, never made up. The one
-   * « Tu l'as faite ? » still asks about stays planned until she answers (EV17, EV21).
+   * EV16 right after a sync: the sessions of the days over since last Monday that no run counted for are missed, never
+   * made up. The one « Tu l'as faite ? » still asks about stays planned until she answers (EV17, EV21), and so does one
+   * she put back by undoing its « Séance non faite »: the next sync would mark it again.
    */
   markMissed(): void {
     const now = this.#now();
     const asked = this.#toConfirm(now)?.id;
-    const state = this.coachState();
-    const before = { ...state, sessions: state.sessions.filter((s) => s.id !== asked) };
+    const restored = this.#restoredFromMissed();
+    const state = this.#withLastWeek(this.coachState());
+    const before = { ...state, sessions: state.sessions.filter((s) => s.id !== asked && !restored.has(s.id)) };
     const result = this.#coach.detectMissed(before, now);
-    if (result.changes.length > 0) this.#commit("Séance non faite", [], before, result, null);
+    if (result.changes.length > 0) this.#commit(MISSED, [], before, result, null);
+  }
+
+  /** The sessions an undone « Séance non faite » touched. */
+  #restoredFromMissed(): Set<string> {
+    return new Set(
+      this.#stores.changeLog
+        .list()
+        .filter((e) => e.undoneAt && e.summary === MISSED)
+        .flatMap((e) => e.mutations.filter((m) => m.table === "planned_session").map((m) => m.id)),
+    );
+  }
+
+  /** Last week's sessions too: on Monday, a sync still marks, asks or links its Sunday (EV16, EV17, EV35). */
+  #withLastWeek(st: CoachState): CoachState {
+    const to = addDays(this.#windowStart(), WINDOW_DAYS);
+    return { ...st, sessions: this.#stores.plannedSession.overlapping(`${this.#lastMonday()}T00:00`, `${to}T00:00`) };
   }
 
   /**
@@ -849,7 +869,7 @@ export class PlanService {
 
   /** AD7: the open easy session of its week a run no session matched counts for, or null. */
   standsFor(run: Activity): string | null {
-    return this.#coach.standsFor(this.coachState(), run);
+    return this.#coach.standsFor(this.#withLastWeek(this.coachState()), run);
   }
 
   /**
@@ -878,11 +898,11 @@ export class PlanService {
     if (session && !this.openForRun(session))
       throw new InvalidInputError("Une autre course compte déjà pour cette séance.");
     const linked = (state: CoachState) => this.#coach.linkRun(state, run, sessionId, this.#now(), workout);
-    const refusal = linked(this.coachState()).refusal;
+    const refusal = linked(this.#withLastWeek(this.coachState())).refusal;
     if (refusal) throw new InvalidInputError(refusal);
     // Undone first: the link's own change would touch the same sessions and block it.
     this.#undoAdaptation(run.id);
-    const before = this.coachState();
+    const before = this.#withLastWeek(this.coachState());
     const result = linked(before);
     const link = { table: "activity" as const, id: run.id, after: { ...run, sessionId } };
     return this.#noted(result, [link], before, sessionId) ?? { change: null, warnings: [] };
@@ -1116,6 +1136,10 @@ export class PlanService {
 
   #windowStart(): string {
     return mondayOf(dateOf(this.#now()));
+  }
+
+  #lastMonday(): string {
+    return addDays(this.#windowStart(), -7);
   }
 
   #nextMonday(): string {
