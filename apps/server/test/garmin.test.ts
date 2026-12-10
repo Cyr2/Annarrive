@@ -250,7 +250,9 @@ describe("Garmin activities", () => {
     // Audit m7: a later change on the same sessions kept the footing AD4 had shortened for a run linked afterwards.
     it("gives back what AD4 did for a run in more once it is linked, even after a newer week build (EV-45)", async () => {
       const t = linked(shortening(true));
-      t.bridge.recentActivities.mockResolvedValue([garminRun(1, "2026-11-16 07:00:00", { durationS: 1500, distanceM: 4000 })]);
+      t.bridge.recentActivities.mockResolvedValue([
+        garminRun(1, "2026-11-16 07:00:00", { durationS: 1500, distanceM: 4000 }),
+      ]);
       await t.garmin.syncActivities();
       expect(t.stores.plannedSession.get("thu")?.durMin).toBe(30);
       const next = t.stores.plannedSession.get("next");
