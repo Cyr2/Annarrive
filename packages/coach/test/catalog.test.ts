@@ -257,8 +257,8 @@ describe("session transforms", () => {
 
   it("makes an easy run of the same moment, never above the original RPE", () => {
     const recup = buildSession("RECUP", { ...ctx, durMin: 25 });
-    const jog = toEasy(recup, 20, "rpe");
-    expect(jog).toMatchObject({ type: "RECUP", durMin: 20, rpeTarget: 2, pilot: "rpe" });
+    const jog = toEasy(recup, 20);
+    expect(jog).toMatchObject({ type: "RECUP", durMin: 20, rpeTarget: 2 });
     expect(toEasy(buildSession("I", ctx), 50).type).toBe("E");
   });
 

@@ -240,7 +240,7 @@ describe("health: advise, never block (EV9 to EV13)", () => {
       { reason: "pain", where: "genou", walking0to10: 2 },
       MON_8,
     );
-    expect(r.options?.jog).toMatchObject({ type: "E", durMin: 40, pilot: "rpe" });
+    expect(r.options?.jog).toMatchObject({ type: "E", durMin: 40 });
     expect(r.options?.bikeMin).toBe(45);
     expect(r.warnings.map((w) => w.ruleId)).toEqual(["EV11"]);
   });

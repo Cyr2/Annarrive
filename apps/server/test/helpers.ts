@@ -39,7 +39,6 @@ export function session(id: string, start: string, over: Partial<PlannedSession>
     status: "planned",
     manual: false,
     frozen: false,
-    pilot: "pace",
     ...over,
   };
 }

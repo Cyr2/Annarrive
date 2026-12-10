@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Activity, RunType } from "../src/index.ts";
+import type { Activity } from "../src/index.ts";
 import {
   addDays,
   detrainingFactor,
@@ -14,7 +14,6 @@ import {
   lthrFromEffort,
   observedHrMax,
   paces,
-  pilotFor,
   predictTime,
   riegel,
   speedForVo2,
@@ -521,16 +520,5 @@ describe("hrPaceModel (F15)", () => {
       { ...seg(180, 150), tempC: 25 },
     ];
     expect(hrPaceModel([...bad, seg(150, 135), seg(160, 140)])).toBeNull();
-  });
-});
-
-describe("pilotFor (F16)", () => {
-  it("pilots easy runs by HR, quality by pace, short efforts by RPE", () => {
-    const types: RunType[] = ["E", "L", "T", "I", "R", "FARTLEK"];
-    expect(types.map((t) => pilotFor(t))).toEqual(["hr", "hr", "pace", "pace", "rpe", "rpe"]);
-  });
-
-  it("only becomes more conservative in heat or wind", () => {
-    expect(pilotFor("T", true)).toBe("hr");
   });
 });

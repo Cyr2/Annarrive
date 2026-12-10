@@ -40,7 +40,6 @@ export type Session = {
   status: "planned" | "done" | "missed" | "skipped" | "cancelled";
   manual: boolean;
   frozen: boolean;
-  pilot: "pace" | "hr" | "rpe";
 };
 
 export type CalEvent = {
