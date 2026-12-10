@@ -80,7 +80,8 @@ export function capWeekSpikes(
     if (surplusMin === 0) continue;
     out = out.map((x) => (x.id === s.id ? session : x));
     changes.push({ ruleId: "G1", sessionId: s.id, before: s, after: session, detail: `surplus ${surplusMin} min` });
-    const easy = out.find((x) => x.type === "E" && x.durMin + surplusMin <= Math.min(SPIKE * longest30dMin, MAX_E));
+    const top = Math.min(SPIKE * longest30dMin, easyTop(out));
+    const easy = out.find((x) => x.type === "E" && x.durMin + surplusMin <= top);
     if (!easy) continue;
     const grown = resize(easy, easy.durMin + surplusMin);
     out = out.map((x) => (x.id === easy.id ? grown : x));
@@ -269,12 +270,13 @@ export function distributionCheck(week: Session[], phase: Phase): { ok: boolean;
   return { ok: z1 >= (phase === "base" ? 0.9 : 0.75) && z3 <= 0.1, z1, z3 };
 }
 
-/** The minutes P16 takes off a Q go to the shortest easy run, up to 75 min and 3/4 of the long run (P15). */
+/** P15: an easy run grows up to 75 min and 3/4 of the long run. */
+const easyTop = (week: Session[]): number =>
+  Math.min(MAX_E, ...week.filter((s) => s.type === "L").map((s) => Math.max(MIN_E, EASY_TO_LONG * s.durMin)));
+
+/** The minutes P16 takes off a Q go to the shortest easy run, up to P15's top. */
 function toEasiest(week: Session[], minutes: number): Session[] {
-  const top = Math.min(
-    MAX_E,
-    ...week.filter((s) => s.type === "L").map((s) => Math.max(MIN_E, EASY_TO_LONG * s.durMin)),
-  );
+  const top = easyTop(week);
   const e = week.filter((s) => s.type === "E" && s.durMin + minutes <= top).sort((a, b) => a.durMin - b.durMin)[0];
   return e ? week.map((s) => (s.id === e.id ? resize(e, e.durMin + minutes) : s)) : week;
 }

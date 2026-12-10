@@ -34,6 +34,13 @@ describe("spikeCap and capWeekSpikes (G1)", () => {
     expect(r.changes.map((c) => c.ruleId)).toEqual(["G1"]);
   });
 
+  it("never moves the surplus into a footing above 3/4 of the long run (G1, P15, G-17)", () => {
+    // debutant-10k: 12 min of surplus took a 60 min footing to 72, over 3/4 of the 88 min long run (66).
+    const r = capWeekSpikes([long("l", "", 100), easy("e", "", 60)], 80);
+    expect(dur(r.week, "l")).toBe(88);
+    expect(dur(r.week, "e")).toBe(60);
+  });
+
   it("also caps the planned distance against the longest distance of 30 days", () => {
     const r = spikeCap(long("l", "", 80), 100, 10_000);
     expect(r.session.durMin).toBeLessThan(80);
