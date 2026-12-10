@@ -71,6 +71,8 @@ describe("bridge client", () => {
   it("reads laps and daily signals", async () => {
     const lap = { durationS: 200, distanceM: 800, avgSpeedMps: 4, avgHr: 170 };
     expect(await clientAnswering(json([lap])).client.activityLaps(42)).toEqual([lap]);
+    expect(await clientAnswering(json({ tempC: 24.5 })).client.activityTempC(42)).toBe(24.5);
+    expect(await clientAnswering(json({ tempC: null })).client.activityTempC(42)).toBeNull();
     const daily = {
       date: "2026-11-16",
       sleepS: null,

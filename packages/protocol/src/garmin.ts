@@ -32,6 +32,9 @@ export const garminLapSchema = z.object({
 });
 export type GarminLap = z.infer<typeof garminLapSchema>;
 
+/** Connect's weather at the start of a run (a weather service, not the wrist sensor); null indoors or without data. */
+export const garminWeatherSchema = z.object({ tempC: optionalNumber });
+
 export const garminDailySignalsSchema = z.object({
   date: z.iso.date(),
   sleepS: optionalNumber,

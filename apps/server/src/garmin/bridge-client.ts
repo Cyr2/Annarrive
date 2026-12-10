@@ -7,6 +7,7 @@ import {
   garminActivitySchema,
   garminDailySignalsSchema,
   garminLapSchema,
+  garminWeatherSchema,
   type WorkoutRequest,
   workoutRequestSchema,
 } from "@annarrive/protocol";
@@ -106,6 +107,9 @@ export function createBridgeClient(options: BridgeClientOptions = {}) {
       get(`/activities?limit=${limit}&start=${start}`, z.array(garminActivitySchema)),
     activityLaps: (activityId: number): Promise<GarminLap[]> =>
       get(`/activities/${activityId}/laps`, z.array(garminLapSchema)),
+    /** The air temperature at the start of the run, in °C; null when Connect has none. */
+    activityTempC: async (activityId: number): Promise<number | null> =>
+      (await get(`/activities/${activityId}/weather`, garminWeatherSchema)).tempC,
     dailySignals: (date: string): Promise<GarminDailySignals> => get(`/daily/${date}`, garminDailySignalsSchema),
     createWorkout: async (request: WorkoutRequest): Promise<CreatedWorkout> =>
       get("/workouts", createdWorkoutSchema, {

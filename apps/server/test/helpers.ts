@@ -166,6 +166,7 @@ export function fakeBridge() {
   return {
     recentActivities: vi.fn<BridgeClient["recentActivities"]>(async () => []),
     activityLaps: vi.fn<BridgeClient["activityLaps"]>(async () => []),
+    activityTempC: vi.fn<BridgeClient["activityTempC"]>(async () => null),
     dailySignals: vi.fn<BridgeClient["dailySignals"]>(async (date) => ({
       date,
       sleepS: null,

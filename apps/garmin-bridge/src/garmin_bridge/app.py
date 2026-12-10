@@ -212,6 +212,20 @@ def activity_laps(garmin: GarminDep, activity_id: int) -> list[Lap]:
     ]
 
 
+class Weather(CamelModel):
+    temp_c: float | None
+
+
+# Connect's weather at the run's start, from a weather service near its start point, not the wrist sensor (which the
+# body warms). Garmin gives it in Fahrenheit whatever the account's units; absent indoors or where the service has none.
+@app.get("/activities/{activity_id}/weather", dependencies=protected)
+def activity_weather(garmin: GarminDep, activity_id: int) -> Weather:
+    temp_f = (garmin.get_activity_weather(str(activity_id)) or {}).get("temp")
+    if not isinstance(temp_f, (int, float)):
+        return Weather(temp_c=None)
+    return Weather(temp_c=round((temp_f - 32) * 5 / 9, 1))
+
+
 def _vo2max(raw: Any) -> float | None:
     generic = (raw[0].get("generic") or {}) if isinstance(raw, list) and raw else {}
     return generic.get("vo2MaxPreciseValue") or generic.get("vo2MaxValue")
