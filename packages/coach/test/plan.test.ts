@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Activity, Profile } from "../src/index.ts";
+import type { Activity, PlanWeek, Profile } from "../src/index.ts";
 import {
   addDays,
   buildWeek,
@@ -423,6 +423,54 @@ describe("buildWeek", () => {
       buildWeek({ ...base, volumeMin: 190 }, { ...ctx, longest30dMin: 45, usualRunMin }).filter((x) => x.type !== "L");
     expect(held(45).map((x) => Math.round(x.durMin))).toEqual([45, 45, 45]);
     expect(held(0).map((x) => Math.round(x.durMin))).toEqual([37, 37, 37]);
+  });
+
+  describe("specific-phase long run of a half or a marathon (P14, P-46)", () => {
+    // Anna: 3 runs, a 181 min week, her long run capped at 40 % (72 min) for a 105 min half.
+    const spe: PlanWeek = {
+      index: 11,
+      monday: "2027-02-01",
+      phase: "spe",
+      volumeMin: 181,
+      deload: false,
+      progressionStep: 0,
+      template: ["T", "E", "L"],
+    };
+    const semi = { paces: P40, distM: 21097.5, racePaceSKm: 299 } as const;
+    const longOf = (s: ReturnType<typeof buildWeek>): number => s.find((x) => x.type === "L")?.durMin ?? 0;
+    const total = (s: ReturnType<typeof buildWeek>): number => s.reduce((sum, x) => sum + x.durMin, 0);
+
+    it("climbs to 90 min by G1's 10 % a week, the minutes taken from the footing (a)", () => {
+      const steps = [60, 66, 72.6, 79.86, 87.85].map((l30) => buildWeek(spe, { ...semi, longest30dMin: l30 }));
+      expect(steps.map((s) => Math.round(longOf(s)))).toEqual([66, 72, 79, 87, 90]);
+      for (const s of steps) expect(total(s)).toBeLessThanOrEqual(spe.volumeMin + 1);
+      const before = buildWeek({ ...spe, phase: "dev" }, { ...semi, longest30dMin: 82 });
+      const after = buildWeek(spe, { ...semi, longest30dMin: 82 });
+      expect(longOf(after)).toBe(90);
+      expect(after.find((x) => x.type === "E")?.durMin).toBeLessThan(before.find((x) => x.type === "E")?.durMin ?? 0);
+      expect(after.find((x) => x.type === "T")?.durMin).toBe(before.find((x) => x.type === "T")?.durMin);
+    });
+
+    it("never takes a footing under 30 min: the long run gets only what is left (b)", () => {
+      const s = buildWeek({ ...spe, volumeMin: 150 }, { ...semi, longest30dMin: 70 });
+      const q = s.find((x) => x.type === "T")?.durMin ?? 0;
+      expect(s.find((x) => x.type === "E")?.durMin).toBe(30);
+      expect(longOf(s)).toBeCloseTo(150 - q - 30, 0);
+      expect(longOf(s)).toBeGreaterThan(70);
+    });
+
+    it("leaves a deload, a taper, the development phase and a 10 km as they were (c, d)", () => {
+      const ctx90 = { ...semi, longest30dMin: 90 };
+      const share = 0.4 * spe.volumeMin;
+      expect(longOf(buildWeek({ ...spe, deload: true, volumeMin: 136 }, ctx90))).toBeCloseTo(0.4 * 136, 0);
+      expect(longOf(buildWeek({ ...spe, phase: "dev" }, { ...ctx90, longest30dMin: 66 }))).toBeCloseTo(share, 0);
+      expect(longOf(buildWeek({ ...spe, phase: "taper", volumeMin: 127 }, ctx90))).toBeLessThan(90);
+      expect(longOf(buildWeek(spe, { ...ctx90, distM: 10000, longest30dMin: 66 }))).toBeCloseTo(share, 0);
+    });
+
+    it("keeps a marathon's longer long run, the one she already runs", () => {
+      expect(longOf(buildWeek({ ...spe, volumeMin: 250 }, { ...semi, distM: 42195, longest30dMin: 120 }))).toBe(120);
+    });
   });
 
   it("puts Q1 before the long run for a 10 km", () => {
