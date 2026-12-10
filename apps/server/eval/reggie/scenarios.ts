@@ -460,7 +460,7 @@ export const scenarios: Scenario[] = [
     expect: {
       calls: [
         { name: "get_week", input: { next: true } },
-        { name: "request_session", input: { type: "E", days: ["2026-11-24"], apply: true } },
+        { name: "request_session", input: { days: ["2026-11-24"] } },
       ],
       forbidden: allButRequest,
       textForbids: [/ne (peux|peut) pas/i, /cette semaine/i],
