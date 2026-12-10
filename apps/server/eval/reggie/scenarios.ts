@@ -454,14 +454,14 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    id: "seance-lundi-prochain",
-    title: "« Ajoute-moi un footing lundi prochain » : la semaine suivante, lue puis demandée à son jour",
-    message: "Ajoute-moi un footing lundi prochain.",
+    id: "seance-mardi-prochain",
+    title: "« Ajoute-moi un footing mardi prochain » : la semaine suivante, lue puis demandée à un jour libre",
+    message: "Ajoute-moi un footing mardi prochain.",
     seed: { sessions: [...threeRuns, ...nextWeek], activities: lastWeek },
     expect: {
       calls: [
         { name: "get_week", input: { next: true } },
-        { name: "request_session", input: { type: "E", days: ["2026-11-23"], apply: true } },
+        { name: "request_session", input: { type: "E", days: ["2026-11-24"], apply: true } },
       ],
       forbidden: allButRequest,
       textForbids: [/ne (peux|peut) pas/i, /cette semaine/i],
