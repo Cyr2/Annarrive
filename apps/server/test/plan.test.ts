@@ -1,5 +1,6 @@
 import { changeResponseSchema, profileSchema, todaySchema, weekSchema } from "@annarrive/protocol";
 import { describe, expect, it } from "vitest";
+import type { CoachPort } from "../src/coach-port.ts";
 import { fakeCoach, session, setup } from "./helpers.ts";
 
 const strength = {
@@ -454,6 +455,63 @@ describe("undo", () => {
     expect((await undo(t, first.change?.id)).status).toBe(200);
     expect(t.stores.plannedSession.get("q")?.start).toBe("2026-11-19T18:00");
     expect((await undo(t, "nope")).status).toBe(404);
+  });
+
+  /** A coach whose every build of the next week differs, as a run read in it would make it. */
+  async function rebuilding(over: Partial<CoachPort> = {}) {
+    let builds = 0;
+    const buildWeek: CoachPort["buildWeek"] = (st, weekStart) => {
+      builds++;
+      const id = `built-${weekStart}`;
+      const built = session(id, `${weekStart}T18:00`, { durMin: 40 + builds });
+      return {
+        state: { ...st, sessions: [...st.sessions.filter((s) => s.id !== id), built] },
+        changes: [],
+        warnings: [],
+      };
+    };
+    const t = setup({ coach: { ...fakeCoach, buildWeek, ...over }, onboarded: true });
+    await t.login();
+    t.stores.fitnessEstimate.put({ id: "2026-11-01", date: "2026-11-01", vdot: 40, source: "test" });
+    t.stores.plannedSession.put(session("q", "2026-11-19T18:00"));
+    return t;
+  }
+
+  // Audit 12/2026: a run synced within the 6 s of the banner rebuilt the next week, and Annuler answered « Un changement
+  // plus récent… ».
+  it("takes back a next week build made since her gesture, then builds the next week again (P-47)", async () => {
+    const t = await rebuilding();
+    const tick = (s: number) => t.setNow(new Date(Date.UTC(2026, 10, 16, 7, 0, s)));
+    const moved = await change(t, "POST", "/api/sessions/q/move", { start: "2026-11-18T18:00" });
+    tick(2);
+    t.services.plan.adaptToRun({ id: "garmin:1", start: "2026-11-16T07:00", durMin: 45, distM: 7500 });
+    tick(4);
+
+    expect((await undo(t, moved.change?.id)).status).toBe(200);
+    expect(t.stores.plannedSession.get("q")?.start).toBe("2026-11-19T18:00");
+    expect(t.stores.plannedSession.get("built-2026-11-23")).toBeDefined();
+    expect(t.stores.changeLog.list().at(-1)?.summary).toBe("Semaine suivante préparée");
+
+    // A change of hers on the same sessions still blocks it.
+    tick(6);
+    const again = await change(t, "POST", "/api/sessions/q/move", { start: "2026-11-18T18:00" });
+    tick(8);
+    await change(t, "POST", "/api/sessions/q/move", { start: "2026-11-20T18:00" });
+    expect((await undo(t, again.change?.id)).status).toBe(409);
+  });
+
+  // RC22 was written in the gesture's change: Annuler on it took the confirmation back too.
+  it("keeps a level confirmed while building the week when Annuler takes the gesture back (RC-39)", async () => {
+    const confirmLevel: CoachPort["confirmLevel"] = (st) =>
+      st.fitness?.provisional ? { vdot: 40.3, source: "effort:garmin:1", provisional: false } : null;
+    const t = await rebuilding({ confirmLevel });
+    t.stores.fitnessEstimate.put({ id: "2026-11-01", date: "2026-11-01", vdot: 40, source: "test", provisional: true });
+
+    const moved = await change(t, "POST", "/api/sessions/q/move", { start: "2026-11-18T18:00" });
+    expect((await undo(t, moved.change?.id)).status).toBe(200);
+
+    expect(t.stores.fitnessEstimate.list().at(-1)).toMatchObject({ vdot: 40.3, provisional: false });
+    expect(t.stores.changeLog.list().some((e) => e.summary === "Niveau confirmé" && !e.undoneAt)).toBe(true);
   });
 
   it("records nothing when an action changes nothing", async () => {

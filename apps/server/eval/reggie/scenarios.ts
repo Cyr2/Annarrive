@@ -549,6 +549,22 @@ export const scenarios: Scenario[] = [
     },
   },
   {
+    id: "mauvais-rattachement",
+    title: "Course comptée pour le mauvais footing : link_run vers la bonne séance, l'ancienne revient",
+    message: "Ma course de ce matin, c'était ma séance de ce soir, pas mon footing de demain.",
+    seed: {
+      activities: [{ ...morningRun, sessionId: "tue-easy" }],
+      sessions: BASE_WEEK.map((s) =>
+        s.id === "tue-easy" ? { ...s, status: "done", start: morningRun.start, manual: true } : s,
+      ),
+    },
+    expect: {
+      calls: [{ name: "link_run", input: { runId: "garmin:early", sessionId: "tonight" } }],
+      forbidden: ["skip_session", "move_session", "confirm_done"],
+      textForbids: [/ne (peux|peut) pas/i],
+    },
+  },
+  {
     id: "club-sortie-longue",
     title: "1 h 30 avec son club : compte pour la sortie longue de dimanche",
     message: "Ce matin j'ai couru 1 h 30 avec mon club, compte-la pour ma sortie longue de dimanche.",

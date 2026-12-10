@@ -27,7 +27,7 @@ export async function body<T extends z.ZodType>(c: Context, schema: T): Promise<
 }
 
 /** JSON routes of the web app; each validates its input and calls one service. */
-export function planRoutes({ plan, changes, timetable, garmin, fitness, review }: Services): Hono {
+export function planRoutes({ plan, timetable, garmin, fitness, review }: Services): Hono {
   const day = () => ({ ...plan.today(), ...review.today() });
   return (
     new Hono()
@@ -81,7 +81,7 @@ export function planRoutes({ plan, changes, timetable, garmin, fitness, review }
       .get("/program", (c) => c.json(plan.programView()))
       .put("/program", async (c) => c.json(plan.updateProgram(await body(c, programInputSchema))))
       .post("/changes/:id/undo", (c) => {
-        const entry = changes.undo(c.req.param("id"));
+        const entry = plan.undo(c.req.param("id"));
         return c.json({ id: entry.id, summary: entry.summary });
       })
       .get("/timetable", (c) => c.json(timetable.status()))

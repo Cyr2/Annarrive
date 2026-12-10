@@ -374,7 +374,7 @@ describe("Reggie's tools", () => {
     t.stores.activity.put({ id: "r2", start: "2026-11-16T07:00", durMin: 45, distM: 7500 });
     const refused = async (runId: string, sessionId: string) =>
       (await t.call("link_run", { runId, sessionId })).json.refused;
-    expect(await refused("r1", "next")).toBe("Cette course compte déjà pour une séance.");
+    expect(await refused("r1", "tonight")).toBe("Cette course compte déjà pour cette séance.");
     expect(await refused("r2", "tonight")).toBe("Une autre course compte déjà pour cette séance.");
     expect(await refused("r2", "next")).toBe("Cette course n'est pas de la même semaine que la séance");
     expect(await refused("missing", "next")).toBe("Cette course est introuvable.");

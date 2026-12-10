@@ -274,17 +274,23 @@ function leadOf(a: coach.Adaptation, run: Activity, planned: PlannedSession | un
   return `${What} était plus ${agreeWith(planned.type, "") ? "longue" : "long"} que prévu`;
 }
 
+/** What the adaptation did, without its lead: « je décale ton seuil à jeudi ». */
+function adaptationActions(a: coach.Adaptation): string {
+  return a.changes
+    .flatMap((c) => {
+      const { before, after } = c;
+      if (!before || !after) return [];
+      if (c.ruleId === "AD4") return [`je raccourcis ${yours(before.type)} de ${dayName(before.start)}`];
+      return after.start !== before.start
+        ? [`je décale ${yours(before.type)} à ${dayName(after.start)}`]
+        : [`${yours(before.type)} de ${dayName(before.start)} passe en footing`];
+    })
+    .join(" et ");
+}
+
 /** One line for Aujourd'hui: « Ton footing de mardi ressemblait plutôt à un tempo : je décale ton seuil à jeudi. » */
 function adaptationNote(a: coach.Adaptation, run: Activity, planned: PlannedSession | undefined): string {
-  const actions = a.changes.flatMap((c) => {
-    const { before, after } = c;
-    if (!before || !after) return [];
-    if (c.ruleId === "AD4") return [`je raccourcis ${yours(before.type)} de ${dayName(before.start)}`];
-    return after.start !== before.start
-      ? [`je décale ${yours(before.type)} à ${dayName(after.start)}`]
-      : [`${yours(before.type)} de ${dayName(before.start)} passe en footing`];
-  });
-  return `${leadOf(a, run, planned)} : ${actions.join(" et ")}.`;
+  return `${leadOf(a, run, planned)} : ${adaptationActions(a)}.`;
 }
 
 /** The real `CoachPort`: translates the stored shapes and lets `@annarrive/coach` decide everything. */
@@ -598,7 +604,13 @@ export const coachAdapter: CoachPort = {
       .map((c) => dateOf(c.after?.start ?? now))
       .sort()
       .at(-1);
-    return { ...fromResult(st, r, now), note: adaptationNote(r, run, planned), ...(until ? { until } : {}) };
+    const actions = adaptationActions(r);
+    return {
+      ...fromResult(st, r, now),
+      note: adaptationNote(r, run, planned),
+      actions: `${actions.charAt(0).toUpperCase()}${actions.slice(1)}.`,
+      ...(until ? { until } : {}),
+    };
   },
 
   standsFor(st, run) {
