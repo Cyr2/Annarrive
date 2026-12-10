@@ -27,7 +27,7 @@ const isContinuous = (s: Session): boolean =>
   (s.type === "E" || s.type === "RECUP" || s.type === "L") && s.steps.some((st) => st.kind === "work");
 
 /** Sets the duration of a run by resizing its main step; a distance step keeps its pace (the watch ends on distance). */
-function resize(s: Session, durMin: number): Session {
+export function resize(s: Session, durMin: number): Session {
   const delta = durMin - s.durMin;
   // The longest work step; a footing with sprints has none and its warm-up takes the change.
   const main = s.steps.reduce(

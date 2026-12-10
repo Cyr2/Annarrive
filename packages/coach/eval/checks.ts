@@ -174,6 +174,34 @@ const L_MAX: Record<number, number> = { 5000: 90, 10000: 105, 21097.5: 120, 4219
 const LAST_LONG_DAYS: Record<number, number> = { 21097.5: 14, 42195: 21 };
 
 /** P15 (an easy run under 3/4 of the long run) and P14 after a race (the long run at its share). */
+/** P14: the long run's length against its share of the week, her longest of 30 days and the specific 90 min. */
+function longShareOf(j: Judge, r: RunLog, w: WeekLog, l: Session, pct: number): void {
+  const list = runs(w);
+  // Past its share only to keep the long run she already ran in the 30 days before (load weeks).
+  const held = Math.max(
+    0,
+    ...allRuns(r)
+      .filter((a) => !a.isRace && a.start < w.monday && daysBetween(a.start, w.monday) <= 31)
+      .map((a) => a.durMin),
+  );
+  // A half or a marathon's specific load week grows it toward 90 min, by G1's 10 %, from the footings.
+  const specific = w.phase === "spe" && r.persona.goal.distanceM > 10000 ? Math.min(90, 1.1 * held) : 0;
+  j.check(l.durMin <= Math.max(pct * minutes(list), held, specific) + 5, () => ({
+    week: w.week,
+    rule: "P14",
+    detail: `sortie longue ${Math.round((100 * l.durMin) / minutes(list))} % du volume (plafond ${pct * 100} %, ou ${r0(held)} min déjà courues)`,
+    severity: "mineure",
+  }));
+  // And reaches it while a footing still has minutes above its 30 (research 02 §4.3: 90 to 120 min for a half).
+  const spare = list.filter((s) => s.type === "E").reduce((sum, s) => sum + Math.max(0, s.durMin - 30), 0);
+  j.check(l.durMin >= specific - 5 || spare <= 5, () => ({
+    week: w.week,
+    rule: "P14",
+    detail: `sortie longue de ${r0(l.durMin)} min en phase spécifique (${r0(specific)} attendues, ${r0(spare)} min de footing au-dessus de 30)`,
+    severity: "majeure",
+  }));
+}
+
 function footingsAndRace(j: Judge, r: RunLog, w: WeekLog, l: Session, pct: number): void {
   const list = runs(w);
   // P15: an easy run stays under 3/4 of the long run (Runna, Pfitzinger), above it only for the catalogue's 30 min
@@ -236,19 +264,7 @@ function longRun(r: RunLog): Criterion {
       detail: `sortie longue de ${r0(l.durMin)} min, plus courte qu'une autre séance (${r0(longestOther)} min)`,
       severity: "majeure",
     }));
-    // P14: past its share only to keep the long run she already ran in the 30 days before (load weeks).
-    const held = Math.max(
-      0,
-      ...allRuns(r)
-        .filter((a) => !a.isRace && a.start < w.monday && daysBetween(a.start, w.monday) <= 31)
-        .map((a) => a.durMin),
-    );
-    j.check(l.durMin <= Math.max(pct * minutes(list), held) + 5, () => ({
-      week: w.week,
-      rule: "P14",
-      detail: `sortie longue ${Math.round((100 * l.durMin) / minutes(list))} % du volume (plafond ${pct * 100} %, ou ${r0(held)} min déjà courues)`,
-      severity: "mineure",
-    }));
+    longShareOf(j, r, w, l, pct);
     footingsAndRace(j, r, w, l, pct);
     const buildAt = at(addDays(w.monday, -1), "18:00");
     const min = MIN_LONG[p.goal.distanceM];

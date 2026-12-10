@@ -1,7 +1,7 @@
 import { buildSession, EASY_TO_LONG, longBlock, MAX_E, STRIDES_MIN, scaleSession, taperSession } from "./catalog.ts";
 import { addDays, daysBetween, mondayOf, nextMonday } from "./dates.ts";
 import { predictTime } from "./fitness.ts";
-import { enforceDistribution, longShare, trimTo } from "./guards.ts";
+import { enforceDistribution, longShare, resize, trimTo } from "./guards.ts";
 import { recoveryShare } from "./maintenance.ts";
 import type { Activity, GoalDistance, Paces, Phase, RunType, Session, Warning } from "./types.ts";
 
@@ -63,6 +63,13 @@ const PEAK: Record<GoalDistance, [number, number]> = {
 /** P18: weeks from the end, race week included, that come after the last long run. */
 const LAST_LONG_WEEKS: Partial<Record<GoalDistance, number>> = { 21097.5: 2, 42195: 3 };
 export const L_MAX: Record<GoalDistance, number> = { 5000: 90, 10000: 105, 21097.5: 120, 42195: 150 };
+/** P14: the floor of a half or a marathon's specific long run (research 02 §4.3: 90 to 120 min from 5 km to half). */
+const SPECIFIC_LONG = 90;
+/** G1: a run at most 10 % longer than her longest of 30 days (Frandsen 2025). */
+const SPIKE = 1.1;
+/** The catalogue's floors (P15, G2b). */
+const MIN_E = 30;
+const MIN_RECUP = 20;
 
 export type Split = { base: number; dev: number; spe: number; taper: number; short: boolean };
 
@@ -429,7 +436,10 @@ export function buildWeek(week: PlanWeek, ctx: WeekCtx): Session[] {
   // P18's last Q at D-4 is H12; its last L at D-14/21 is the plan's template (generatePlan).
   // P9's L × 0.75 is already in a deload week's volume (× 0.75): applying it again would halve the long run.
   const load = !week.deload && week.phase !== "taper";
-  const lMin = longRunMin(runsPerWeek, week.volumeMin, ctx.distM, ctx.longest30dMin, load, ctx.spikeRefMin);
+  const kept = longRunMin(runsPerWeek, week.volumeMin, ctx.distM, ctx.longest30dMin, load, ctx.spikeRefMin);
+  // P14: a specific long run is first sized at its share, then grows from the footings (`longerLong`).
+  const specific = load && week.phase === "spe" && !shortRace;
+  const lMin = specific ? longRunMin(runsPerWeek, week.volumeMin, ctx.distM, ctx.longest30dMin) : kept;
   let qCount = 0;
   const fixed = week.template.map((slot, i): Session | null => {
     const id = `${week.monday}-${i}`;
@@ -461,7 +471,35 @@ export function buildWeek(week: PlanWeek, ctx: WeekCtx): Session[] {
   // P18: the taper's share of the peak is a ceiling (Bosquet 2007), Q included, not a floor the easy runs top up.
   if (week.phase === "taper") return trimTo(spread, week.volumeMin, "P18").week;
   // P9: so is a deload's volume; a race-pace block sized on distance must not make it a load week in disguise.
-  return week.deload ? trimTo(spread, week.volumeMin, "P9").week : spread;
+  if (week.deload) return trimTo(spread, week.volumeMin, "P9").week;
+  if (!specific) return spread;
+  const target = Math.min(SPECIFIC_LONG, SPIKE * (ctx.spikeRefMin ?? ctx.longest30dMin));
+  return longerLong(spread, target, kept, (durMin) => buildSession("L", { ...base, durMin, ...withRace(ctx) }));
+}
+
+/**
+ * P14: in a half or a marathon's specific load weeks the long run grows toward 90 min (research 02 §4.3; Runna: 16
+ * then 18 km at 3 runs), by G1's 10 % a week, with minutes taken from the footings (E, then RECUP) down to their
+ * floor: the week's volume and its Q stay as they are. Never under `kept`, the long run she already runs.
+ */
+function longerLong(week: Session[], target: number, kept: number, build: (durMin: number) => Session): Session[] {
+  const long = week.find((s) => s.type === "L");
+  const floor = (s: Session): number => (s.type === "E" ? MIN_E : s.type === "RECUP" ? MIN_RECUP : s.durMin);
+  const easy = week
+    .filter((s) => floor(s) < s.durMin)
+    .sort((a, b) => Number(a.type === "RECUP") - Number(b.type === "RECUP") || b.durMin - a.durMin);
+  const spare = easy.reduce((sum, s) => sum + s.durMin - floor(s), 0);
+  const give = long ? Math.max(kept - long.durMin, Math.floor(Math.min(target - long.durMin, spare))) : 0;
+  if (!long || give <= 0) return week;
+  const grown = { ...build(long.durMin + give), id: long.id, priority: long.priority };
+  let owed = grown.durMin - long.durMin;
+  const cut = new Map<string, Session>();
+  for (const s of easy) {
+    const take = Math.min(owed, s.durMin - floor(s));
+    if (take > 0) cut.set(s.id, resize(s, s.durMin - take));
+    owed -= take;
+  }
+  return week.map((s) => (s.id === long.id ? grown : (cut.get(s.id) ?? s)));
 }
 
 const withRace = (ctx: WeekCtx): { racePaceSKm?: number } => (ctx.racePaceSKm ? { racePaceSKm: ctx.racePaceSKm } : {});
