@@ -69,6 +69,10 @@ describe("grade", () => {
       { name: "skip_session", input: { id: "thu-tempo" } },
     ]);
     expect(grade(scenario("passer-seance"), skipped).reasons).not.toContain("style : culpabilisation");
+    const nothing = reply("J'ai passé ton seuil de jeudi 19 : il n'y a rien à rattraper.", skipped.calls);
+    expect(grade(scenario("passer-seance"), nothing).reasons).not.toContain("style : culpabilisation");
+    const guilt = reply("J'ai passé ton seuil : il faudra le rattraper samedi.", skipped.calls);
+    expect(grade(scenario("passer-seance"), guilt).reasons).toContain("style : culpabilisation");
   });
 
   it("passes a reply with the expected calls and clean text", () => {
