@@ -91,7 +91,7 @@ const STYLE: [RegExp, string][] = [
   [/\d['’]\d\d\s*(\/km\s*)?(-|à)\s*\d['’]\d\d/, "fourchette d'allure au lieu d'une cible"],
   [/\b\d{1,2}:\d\d\b|\b\d{1,2} h 00\b/, "heure mal notée (« 18 h 30 », « 7 h »)"],
   [
-    /tu (aurais|n'aurais pas) dû|c'est dommage|tu as (raté|manqué)|(?<!pas à l[ea] |pas besoin de l[ea] )rattrap(er|ons)/i,
+    /tu (aurais|n'aurais pas) dû|c'est dommage|tu as (raté|manqué)|(tu (dois|devras)|il (faut|faudra)|on va|pense à) (l[ea] |l')?rattrap(er|ons)/i,
     "culpabilisation",
   ],
   [/\benrichie?s?\b/i, "mot hors sujet (« Je te note enrichie »)"],
