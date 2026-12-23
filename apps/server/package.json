@@ -25,7 +25,7 @@
     "@anthropic-ai/claude-agent-sdk": "^0.3.325",
     "@hono/node-server": "^2.1.8",
     "@simplewebauthn/server": "~14.0.3",
-    "hono": "^4.13.18",
+    "hono": "^4.13.26",
     "node-ical": "^0.27.6",
     "tsx": "^4.23.15",
     "web-push": "^4.0.0",
