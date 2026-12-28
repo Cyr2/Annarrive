@@ -151,6 +151,15 @@ const deloaded = (w: PlanWeek): PlanWeek =>
   w.deload || w.phase === "taper" ? w : { ...w, deload: true, volumeMin: 0.75 * w.volumeMin };
 
 /**
+ * P9: a deload takes 25 % off the week she just ran, never off the plan's curve alone: when she runs well above it
+ * (a plan started from her weeks after a marathon), 75 % of the curve would be a break, not a lighter week.
+ */
+const fromWhatSheRan = (w: PlanWeek, r: Omit<WeekRequest, "kept">): PlanWeek =>
+  w.deload
+    ? { ...w, volumeMin: Math.max(w.volumeMin, 0.75 * (pastWeeks(training(r.history), r.monday, 1)[0] ?? 0)) }
+    : w;
+
+/**
  * F10: the week's first quality slot (sprints or fartlek in base) becomes the test. In a deload the other Q becomes
  * an E: the test is the week's one hard run (P9).
  */
@@ -193,7 +202,7 @@ function retestDue(w: PlanWeek, r: Omit<WeekRequest, "kept">): boolean {
 
 /** The plan week to build: P9 on confirmed fatigue, F10's test while the level is provisional, P26's every 4 weeks. */
 function adjusted(w: PlanWeek, r: Omit<WeekRequest, "kept">): PlanWeek {
-  const tired = tiredLastWeek(r) >= FATIGUE_DAYS ? deloaded(w) : w;
+  const tired = fromWhatSheRan(tiredLastWeek(r) >= FATIGUE_DAYS ? deloaded(w) : w, r);
   const provisional = r.fitness.provisional === true;
   const testWeek = provisional ? w.index >= TEST_WEEKS[0] && w.index <= TEST_WEEKS[1] : retestDue(w, r);
   return testWeek ? withTest(tired) : tired;

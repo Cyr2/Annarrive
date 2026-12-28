@@ -303,6 +303,46 @@ describe("planWeek (cycle 0.1 buildWeek)", () => {
     expect(total(request({ planStart, signals: signals(false) }))).toBe(plain);
   });
 
+  it("deloads from the week she just ran, not from a plan started low after a marathon (P9, W-11)", () => {
+    // V0 near 60 min (two light months), about 150 min run the week before: a 20 min « sortie longue » was built.
+    const weeks: [string, number[]][] = [
+      ["2026-11-02", [40, 40]],
+      ["2026-11-09", [60]],
+      ["2026-11-16", [40, 50]],
+      ["2026-11-23", [30, 30]],
+      ["2026-11-30", [30, 30, 50]],
+      ["2026-12-07", [30, 40, 50]],
+    ];
+    const history = (last: number[]): Activity[] =>
+      [...weeks, ["2026-12-14", last] as [string, number[]]].flatMap(([monday, mins]) =>
+        mins.map((durMin, i) => ({
+          id: `${monday}-${i}`,
+          start: `${addDays(monday, 2 * i + 1)}T17:00`,
+          durMin,
+          distM: durMin * 170,
+        })),
+      );
+    const week = (last: number[]) =>
+      planWeek(
+        request({
+          monday: "2026-12-21",
+          now: "2026-12-20T18:30",
+          planStart: "2026-11-23",
+          settings: { ...SETTINGS, runsPerWeek: 3 },
+          history: history(last),
+          fitness: { vdot: 39.4 },
+          cal: [],
+        }),
+      ).sessions;
+    const built = week([30, 40, 80]);
+    const minutes = built.reduce((sum, s) => sum + s.durMin, 0);
+    expect(minutes).toBeGreaterThan(0.65 * 150);
+    expect(minutes).toBeLessThanOrEqual(0.75 * 150 + 1);
+    expect(built.find((s) => s.type === "L")?.durMin).toBe(45);
+    // A light week before leaves the plan's own deload.
+    expect(week([20]).reduce((sum, s) => sum + s.durMin, 0)).toBeLessThanOrEqual(70);
+  });
+
   it("builds a return week while she recovers from a fever: G7 at 85 % at least (EV9, W-4)", () => {
     const plain = total(request({ planStart }));
     const health = { kind: "recovering" as const, easyUntil: MONDAY, qEasierUntil: addDays(MONDAY, 7) };
