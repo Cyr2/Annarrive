@@ -686,6 +686,21 @@ function pacesOfWeek(j: Judge, r: RunLog, w: WeekLog): void {
 }
 
 /**
+ * P9: a deload week is one (volume × 0.75): above its plan, or 75 % of the week she just ran when she runs more than
+ * planned, it is a load week in disguise, too aggressive.
+ */
+function deloadOf(j: Judge, w: WeekLog, prev: WeekLog | undefined): void {
+  if (w.planMin <= 0 || !w.phase.includes("décharge")) return;
+  const top = Math.max(1.1 * w.planMin, prev ? 0.75 * done(prev) : 0) + 1;
+  j.check(minutes(runs(w)) <= top, () => ({
+    week: w.week,
+    rule: "P9",
+    detail: `semaine de décharge : ${r0(minutes(runs(w)))} min construites pour ${r0(w.planMin)} au plan`,
+    severity: "majeure",
+  }));
+}
+
+/**
  * K11, does the programme lead to the goal: research 02 R23 and Daniels (her level re-estimated every 4 to 6 weeks, so the paces
  * follow her progress), P11 and Muñoz 2014 (a build week she follows carries a quality session: no stimulus, no
  * progression), P21 (paces from her level, race pace from the goal only when it is at most ambitious) and P10 (never
@@ -719,14 +734,7 @@ function trajectory(r: RunLog): Criterion {
         runs(w).some((s) => isHard(s) && s.type !== "L"),
         () => ({ week: w.week, rule: "P11", detail: `aucune séance de qualité en ${w.phase}`, severity: "majeure" }),
       );
-    // P9: a deload week is one (volume × 0.75): above its plan it is a load week in disguise, too aggressive.
-    if (w.planMin > 0 && w.phase.includes("décharge"))
-      j.check(minutes(runs(w)) <= 1.1 * w.planMin + 1, () => ({
-        week: w.week,
-        rule: "P9",
-        detail: `semaine de décharge : ${r0(minutes(runs(w)))} min construites pour ${r0(w.planMin)} au plan`,
-        severity: "majeure",
-      }));
+    deloadOf(j, w, prev);
     pacesOfWeek(j, r, w);
   });
   return {
